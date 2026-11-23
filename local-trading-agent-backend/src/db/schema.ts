@@ -53,8 +53,10 @@ export const databaseIdentity = pgTable(
 );
 
 /**
- * A tradable instrument: a subset of master §4. `status`, `cmc_rank`,
- * `sector` and `updated_at` arrive with S1c and W5. The bulk loader inserts
+ * A tradable instrument: a subset of master §4. `status` arrives with the
+ * job that stores exchange status, the D3 startup universe check (no backlog
+ * item yet): S1c only returns it from `exchangeInfo` and stores nothing.
+ * `cmc_rank`, `sector` and `updated_at` arrive with W5. The bulk loader inserts
  * `('binance', 'spot', symbol, base, 'USDT')` when it is absent.
  */
 export const assets = pgTable(

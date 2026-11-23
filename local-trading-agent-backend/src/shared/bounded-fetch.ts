@@ -9,11 +9,31 @@ export interface BoundedGetLimits {
   readonly timeoutMs: number;
 }
 
+export interface BoundedGetOptions {
+  /**
+   * Lower-case response header names to return. Only these, and only when the
+   * response had them, appear in `headers`.
+   */
+  readonly pickHeaders: readonly string[];
+}
+
+/**
+ * A picked header value longer than this is left out, as if absent. Every
+ * header the app reads is a short number.
+ */
+export const MAX_HEADER_VALUE_CHARS = 64;
+
 export type BoundedGetFailure =
   'timeout' | 'too_large' | 'redirect' | 'network';
 
 export type BoundedGetResult =
-  | { readonly ok: true; readonly status: number; readonly body: Uint8Array }
+  | {
+      readonly ok: true;
+      readonly status: number;
+      readonly body: Uint8Array;
+      /** Present only when the caller passed `pickHeaders`. */
+      readonly headers?: Readonly<Record<string, string>>;
+    }
   | { readonly ok: false; readonly reason: BoundedGetFailure };
 
 const EMPTY = new Uint8Array(0);
@@ -33,14 +53,45 @@ function failure(error: unknown, timeout: AbortSignal): BoundedGetResult {
   return { ok: false, reason: 'network' };
 }
 
+const HEADER_NAME = /^[a-z0-9-]{1,64}$/;
+
+function checkPickHeaders(options: BoundedGetOptions | undefined): void {
+  if (options === undefined) return;
+  if (
+    !Array.isArray(options.pickHeaders) ||
+    !options.pickHeaders.every(
+      (name) => typeof name === 'string' && HEADER_NAME.test(name),
+    )
+  ) {
+    throw new RangeError('pickHeaders must list lower-case header names');
+  }
+}
+
+/** The picked headers the response had, each at most the value cap. */
+function pick(
+  headers: Headers,
+  names: readonly string[],
+): Record<string, string> {
+  const picked: Record<string, string> = {};
+  for (const name of names) {
+    const value = headers.get(name);
+    if (value !== null && value.length <= MAX_HEADER_VALUE_CHARS) {
+      picked[name] = value;
+    }
+  }
+  return picked;
+}
+
 /**
  * GETs `url`. A 2xx answer comes back with its body; any other status comes
  * back with an empty body and never throws. A declared or counted body over
- * `maxBytes` aborts the request as soon as it is known.
+ * `maxBytes` aborts the request as soon as it is known. With `pickHeaders`,
+ * every answer with a status also carries the picked response headers.
  */
 export async function boundedGet(
   url: string,
   { maxBytes, timeoutMs }: BoundedGetLimits,
+  options?: BoundedGetOptions,
 ): Promise<BoundedGetResult> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new RangeError('maxBytes must be a safe integer >= 0');
@@ -48,6 +99,7 @@ export async function boundedGet(
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
     throw new RangeError('timeoutMs must be a safe integer > 0');
   }
+  checkPickHeaders(options);
   const timeout = AbortSignal.timeout(timeoutMs);
   const controller = new AbortController();
   const signal = AbortSignal.any([timeout, controller.signal]);
@@ -59,9 +111,19 @@ export async function boundedGet(
     return failure(error, timeout);
   }
 
+  const answer = (body: Uint8Array): BoundedGetResult =>
+    options === undefined
+      ? { ok: true, status: response.status, body }
+      : {
+          ok: true,
+          status: response.status,
+          body,
+          headers: pick(response.headers, options.pickHeaders),
+        };
+
   if (response.status < 200 || response.status > 299) {
     controller.abort();
-    return { ok: true, status: response.status, body: EMPTY };
+    return answer(EMPTY);
   }
 
   const declared = response.headers.get('content-length');
@@ -75,9 +137,7 @@ export async function boundedGet(
     return { ok: false, reason: 'too_large' };
   }
 
-  if (response.body === null) {
-    return { ok: true, status: response.status, body: EMPTY };
-  }
+  if (response.body === null) return answer(EMPTY);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -102,5 +162,5 @@ export async function boundedGet(
     body.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { ok: true, status: response.status, body };
+  return answer(body);
 }

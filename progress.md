@@ -55,7 +55,7 @@ The app is a standalone Nest application context in `local-trading-agent-backend
 
 ### Market data
 
-S1a added the first market-data code: pure TypeScript with no Nest, database, network, clock, environment or logging, so live trading and the S6 replay call the same functions (D13). S1b added the bulk history loader, the first job that stores market data.
+S1a added the first market-data code: pure TypeScript with no Nest, database, network, clock, environment or logging, so live trading and the S6 replay call the same functions (D13). S1b added the bulk history loader, the first job that stores market data. S1c added the read-only spot REST adapter, which returns validated data and stores nothing.
 
 - `src/shared/decimal.ts` exports the money type, a `Decimal.clone()` of `decimal.js` with its default settings, so no module changes the global configuration. `parseNonNegativeDecimal` reads only a plain non-negative decimal string (no sign, exponent, whitespace or extra leading zero) and returns `undefined` for anything else, a JS `number` included.
 - `normalizer.ts` in `src/market-data/` turns one Binance kline row (the 12-element array that REST JSON and a split bulk CSV line share) into a `Candle`: times in UTC epoch ms, the eight price and volume fields as `Decimal`, the trade count as a number. Interval types and lengths cover `15m`, `1h`, `4h` and `1d` (§2).
@@ -71,7 +71,7 @@ S1a added the first market-data code: pure TypeScript with no Nest, database, ne
   - Argument errors (an unknown interval, an unaligned or reversed range, a non-integer `asOfMs`, bad outlier options or `maxAgeMs`, inconsistent `history`) throw a `TypeError` or `RangeError` naming the argument. Row content never throws.
 - Fixtures under `test/fixtures/market-data/` are hand-written in the documented formats: a bulk CSV excerpt with µs times, the same bars as REST JSON in ms, and a 5-minute metrics time list with a gap. Nothing is fetched.
 - **The bulk loader (S1b).** `bulk-loader.ts` in `src/market-data/` loads Binance spot kline archives (15m, 1h, 4h, 1d; daily or monthly) for one symbol per run, one file at a time, in ascending order, with no concurrency and no retry (Rule 9).
-  - Names and URLs come from `binance-vision.ts`, the only file under `src/` outside `src/config/` that holds a URL: one origin constant, joined with validated segments (symbol `^[A-Z0-9]{1,20}USDT$`, interval, period, UTC date).
+  - Names and URLs come from `binance-vision.ts`: one origin constant, joined with validated segments (symbol `^[A-Z0-9]{1,20}USDT$`, interval, period, UTC date). Since S1c, `binance-vision.ts` and `binance-spot-endpoints.ts` are the only files under `src/` outside `src/config/` that hold a URL, one origin constant each.
   - Download: `src/shared/bounded-fetch.ts` is the only `fetch(` in `src/`: GET only, `redirect: 'error'`, a timeout over the whole exchange, a refused `Content-Length` over the cap, and a counted stream aborted past it. The production `HttpGet` refuses any URL outside the spot bulk-data path before `fetch` runs. Archives stay in memory; nothing is written to disk.
   - Verify, then parse: the `.CHECKSUM` (one line, 64 lower-case hex, one or two spaces, exactly the expected zip name) is fetched first; a 404, a failure or a bad line means the zip is never requested. The zip's SHA-256 must match before the archive is opened.
   - Archive rules (`zip-entry.ts`, `node:zlib` only): exactly one entry, named exactly the computed CSV name; no directory, encryption, ZIP64, multi-disk or method other than stored or deflate; local and central headers agree; declared and inflated size at most `MAX_CSV_BYTES`; sizes and CRC-32 match. It never throws on content.
@@ -82,6 +82,18 @@ S1a added the first market-data code: pure TypeScript with no Nest, database, ne
   - Unjudged bars are stored with `outlier_checked = false`.
   - The command: `src/backfill.ts`, built to `dist/backfill.js`, run with `pnpm backfill` for write runs. Every flag is required except `--dry-run`, with no default for `--outlier-window` (integer ≥ 1) or `--outlier-multiple` (decimal ≥ 1); summaries echo them as `provisional: true`. A dry run builds no Nest context, reads no settings, opens no database connection and prints one JSON summary per file. A write run boots `BackfillModule` and writes only when the identity is `VERIFIED`. Exit codes: 0 all loaded, 1 any failure or a refused write, 2 usage.
   - Summaries and log lines carry counts, reasons, times and file names, never a raw line or a field value (Rule 11).
+- **The spot REST adapter (S1c).** `binance-spot.ts` in `src/market-data/` reads Binance's public spot REST API for S1d's gap backfill and S11a's restart backfill (D11). Every answer is validated data or `UNKNOWN` with a reason, and nothing is stored: no table, migration or Nest provider.
+  - Three endpoints on one origin, built in `binance-spot-endpoints.ts` (pure): `GET /api/v3/time`, `GET /api/v3/exchangeInfo?symbol=…` and `GET /api/v3/klines?symbol=…&interval=…&startTime=…&endTime=…&limit=…`, with `limit` at most Binance's published 1000. `isAllowedRestUrl` is true only for a string a builder reproduces byte for byte. The production `RestHttpGet` (`rest-http.ts`) refuses every other URL before `fetch` runs, so no signed, account, order or withdrawal endpoint is reachable. The app sends no API key, header or body, and reads no environment variable for any of this.
+  - `boundedGet` takes an optional `pickHeaders` list and returns only those response headers, each at most 64 characters, for every answer with a status. Without it the result is unchanged.
+  - Closure by exchange time: `closedKlines` first GETs `serverTime`, then requests only slots closed at `serverTime - closeDelayMs`. The local clocks never close a bar: the monotonic clock times the limiter and the wall clock only reports `clockOffsetMs`. A forming bar is never requested, and one klines answer goes through one `validateKlines` call, so a provisional and a final copy of one bar never meet. A failed time call stops the klines call.
+  - The limiter (`rest-rate-limit.ts`, pure) reads `x-mbx-used-weight-1m` after every response, checks the whole operation's weight before its first request and the klines weight again before the klines request, and obeys `429` and `418` with `Retry-After` (an unreadable one uses `backoffWithoutRetryAfterMs`; a new block never shortens one). A missing or unreadable weight header, a timeout or a network failure counts the 60-second window as full. The ceiling is `min(maxUsedWeight1m, REQUEST_WEIGHT per minute from exchangeInfo)`. Nothing retries. State lives in memory, one per adapter, and operations run one at a time.
+  - Every rate-limit value and `closeDelayMs` is a required option (`parseSpotRestOptions`) with no default.
+  - Payloads (`rest-payloads.ts`, pure): strict UTF-8, guarded `JSON.parse`, zod. A klines answer that is not an array, has more rows than `limit`, or has a string over 64 characters is rejected whole; every other row problem is row content for `validateKlines`, unchanged. REST rows are the S1a row shape in ms (D12). Limits (`rest-limits.ts`): 1 KiB time, 256 KiB exchangeInfo, 1 MiB klines bodies, 64-character fields, a 10 s timeout. They are input-safety bounds, not trading limits.
+  - `exchangeInfo(symbol)` gives the symbol's status, `trading`, base and quote assets and the exchange's `REQUEST_WEIGHT` limit, which lowers the limiter ceiling.
+  - History is an opaque `KlineHistory` that only `closedKlines` makes from its own `checked` output, trimmed to `max(window + 1, checked length)` (the S1b rule), bound to its symbol and interval. Anything else passed as `history` throws before any request. Chained adjacent calls judge bars exactly as one batch.
+  - `trailingFlatBars` (`data-health.ts`) reports the flat bars at the end of the accepted candles, with no threshold or verdict.
+  - No `UNKNOWN` and no thrown error carries body text or a header value, and the REST files log nothing (Rule 11).
+  - `src/rest-smoke.ts`, built to `dist/rest-smoke.js`, is the one real check: two calls, three GETs, one JSON line with counts, times, statuses and request paths. Every option is a required flag. It boots no Nest context and reads no settings or environment. It has no `package.json` script.
 
 ### Research
 
@@ -98,10 +110,11 @@ S1a added the first market-data code: pure TypeScript with no Nest, database, ne
 - [x] S0g Small fixes: `make db-up` starts with `--pull never` when the pinned image is already local, the identity property also draws failed reads that carry a `sqlstate`, and the `scrubbedForInspect` comment names its one called getter, an Error's own `stack`
 - [x] S1a Normalizer and validator: D12 ms and µs timestamps, `Decimal` money through `decimal.js`, row checks, duplicates, ordering, range and future bars, closed against open bars, causal outliers, explicit missing ranges, freshness, and quarantine as a pure result type
 - [x] S1b Bulk history loader: spot klines from the bulk-data archive with CHECKSUM verification before parsing, a bounded GET, an in-memory single-entry zip reader, the S1a validator unchanged with chained history, the `assets`, `candles` and `market_data_quarantine` tables, idempotent writes that never overwrite, a dry run with no database, and a write run gated on a `VERIFIED` identity. The real-file check (S1a criterion 31) runs after human approval.
+- [x] S1c Read-only REST adapters, rate-limit aware: public spot `time`, `exchangeInfo` and `klines` behind a byte-exact allow-list, closure by exchange `serverTime`, a weight limiter that obeys `429` and `418` and never retries, the S1a validator unchanged with opaque chained history, nothing stored, and a smoke entry for the real check after human approval.
 
 ## Next
 
-- S1c Read-only REST adapters, rate-limit aware. It also takes the S1c and S1d hand-offs under Settlements › Market data.
+- S1d WebSocket workers: reconnect, rotation, resubscribe, gap backfill. It also takes the S1d hand-offs under Settlements › Market data, including wiring the S1c REST adapter.
 
 S0 is complete: S0a to S0g have merged, and every S0 "Done when" command works from a clean checkout.
 
@@ -142,6 +155,15 @@ typescript-eslint with type-aware rules replaces oxlint, following D2. `no-expli
   - History is not seeded from the database: stored candles exclude outlier-flagged bars, so it would not equal `checked`. The first `window + 1` bars of a run are stored unjudged.
   - The CLI entry is `src/backfill.ts`, not `scripts/backfill.ts` (§4): `pnpm build` compiles only `src/`. The S11b `trader` CLI can absorb it.
   - The sink method is `storeFile`, not `writeFile`, so the scan that bans `writeFile` under `src/market-data/` stays exact.
+- **S1c choices** (from the plan's intent; reviewers and the human confirm them):
+  - Three spot endpoints: `time`, `exchangeInfo`, `klines`. Futures funding, OI and premium index move to a derivatives REST item after S1b2 and before S2c; spot `bookTicker` moves with the D3 check. The orchestrator or the human adds both items.
+  - No storage, no migration, no Nest provider: S1d persists REST bars and wires the adapter.
+  - One page per call, at most 1,000 slots. A request past the closed boundary is clamped and reported, not refused.
+  - A missing weight header counts the window as full for 60 s. A time answer without one therefore also stops the klines request in the same call.
+  - The limiter lives in memory, one per adapter.
+  - Input-safety limits: 1 KiB, 256 KiB and 1 MiB bodies, 64-character fields and header values, a 10 s timeout.
+  - `trailingFlatBars` is reported with no threshold.
+  - The origin is `https://api.binance.com`. The market-data-only host is the alternative if the human prefers it or the smoke check gets a 403 or 451.
 - **Choices from the plan's intent.** Out-of-order rows are sorted and counted, not quarantined: a bar's own open time fixes its slot. Conflicting duplicates quarantine every copy and the slot becomes missing. Outlier-flagged bars stay in the reference series. A zero reference median leaves the bar unjudged instead of flagged (S1a round 2), so no bar is flagged because the median is zero. That does not mean a flat run never flags the bars after it: zero ratios stay in the window once the median turns non-zero and bias it low, so for up to `window` bars after a flat run a bar is judged against a lower threshold (for an even window, as low as half the smallest real ratio in the window) and can still be flagged. That fails safe: the slot is missing and entries are blocked. A lasting rise in bar range still flags up to `floor(window / 2) + 1` bars before the median moves; the rule does not promise more than that. A row that fails a row check carries no candle in its record.
 - **Hand-offs.**
   - **S1b** (done or moved):
@@ -151,12 +173,19 @@ typescript-eslint with type-aware rules replaces oxlint, following D2. `no-expli
     - Done: CSV header handling (exact match only).
     - Moved to the derivatives bulk-file item before S2c: the metrics off-grid rule (quant review 3) and the row schemas for premium-index klines, funding and metrics.
   - **S2c:** must not start before the derivatives bulk-file item (funding, metrics, premium-index) has merged.
-  - **S1c and S1d:**
-    - map the REST and WebSocket `k` payloads into the row shape or a `Candle`.
-    - cap payload and field length where data comes in; `parseNonNegativeDecimal` has no length limit (security review 1).
-    - pass only the previous batch's `checked` output as `history`; history prices are not re-validated (security review 3).
-    - a bar counts as closed only by the exchange's signal (the WebSocket `x` flag, or exchange server time with a short delay), not by the local clock alone, and a provisional and a final copy of one bar never land in the same batch, where they would be a `duplicate_conflict` (risk review 2, quant review 4).
-    - `freshness` looks only at the close time, so a feed stuck on flat bars (o = h = l = c) still reads FRESH, and those bars are not flagged either. Treat a long flat run on a liquid universe pair as a data-health signal, not as healthy data (risk round 2 note 3).
+  - **S1c and S1d** (S1c done or moved):
+    - Done for REST: the REST kline array is the row shape and goes to `validateKlines` unchanged; the committed REST fixture equals the bulk fixture. Moved to S1d: the WebSocket `k` payload.
+    - Done for REST: body caps per endpoint, 64-character fields before any decimal parse, header values capped at 64 characters and read with bounded patterns. S1d does the same for WebSocket frames.
+    - Done for REST, with the S1b amended rule: history is an opaque `KlineHistory` that only `closedKlines` makes from its own accumulated `checked`, so no other input can be passed in.
+    - Done for REST: closure by exchange `serverTime` minus `closeDelayMs`, forming bars never requested, one `validateKlines` call per answer. Moved to S1d: the WebSocket `x` flag, and merging REST bars with WebSocket bars.
+    - Done as reporting: `trailingFlatBars`. Moved to S3 and S7a: the flat-run threshold and the UNKNOWN verdict, because the plan gives no number.
+  - **S1d** (from S1c):
+    - Wire the REST adapter: exactly one `SpotRest` per process, so every caller shares one limiter, with the option values (`maxUsedWeight1m`, the three weights, `backoffWithoutRetryAfterMs`, `closeDelayMs`) from config set by a human (through `src/config/` with a human if it touches it). Verify the weights against Binance's current documentation; the smoke check records the exchange's own `REQUEST_WEIGHT` limit.
+    - Persist REST bars for the first time, and decide how they meet stored bulk bars (`stored_conflict`). The quarantine key `(source_file, row_index, reason)` has no file for a REST row; changing it is a migration and needs a human.
+    - Chain multi-page backfills: one call covers at most 1,000 slots and may be clamped at the closed boundary, so continue from `result.range.toMs` with `result.history`.
+  - **S11a and S12** (from S1c): the limiter is in memory, so a restart during a `418` ban forgets it. Persist the block end or wait out `backoffWithoutRetryAfterMs` at boot. S12 covers REST outage, `429`, `418` and clock skew in the failure suite.
+  - **S3, S7a and S12** (from S1c): `clockOffsetMs` is reported with no threshold. Set the offset that makes data UNKNOWN, and `maxAgeMs` for `freshness`, from config.
+  - **The D3 universe check** (no backlog item yet): spot `bookTicker` and `ticker/24hr` REST, the startup liquidity check and its thresholds, and storing `assets.status` from `exchangeInfo`. A human places the item and sets the thresholds.
   - **S3 and S7a:** take `maxAgeMs` from config, and treat `freshnessBlocksEntries` and `missing` slots as UNKNOWN.
   - **S3 and S7a:** bars listed in `unjudged` have not passed the outlier check (warm-up bars, and zero-median bars such as a spike right after a flat run). Decide whether they count as verified input for an entry signal. Fail-safe default: they do not, because UNKNOWN blocks entries. If a later job needs to tell warm-up from zero-median bars apart, add a reason to the result (security round 2 note 1, risk round 2 note 1).
   - **S10b:** the emergency exits read outlier-flagged candles from the quarantine record (`quarantined[].candle`), so a real crash bar flagged as an outlier is never hidden from the exit side.
