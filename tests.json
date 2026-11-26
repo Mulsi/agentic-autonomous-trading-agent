@@ -383,6 +383,18 @@
       "milestone": "S0",
       "covers": "Node 26 pin, strict tsconfig, no oxlint, build runs typecheck",
       "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/signals/gate.spec.ts",
+      "milestone": "M2",
+      "covers": "D5 gate: table test and fast-check properties (>=5 counted, >=3 families, >=2 groups, <=2 per family; single-family never passes; stale or future signals never count; group re-derived from family; duplicated names never count)",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/signals/evaluate.spec.ts",
+      "milestone": "M2",
+      "covers": "evaluateAt on a synthetic universe: deterministic, invariant to candles after t, stale symbol is data_unknown, missing BTC gives UNKNOWN regime and no candidates, derivatives never counted; M2 modules import only pure code (D13)",
+      "status": "passing"
     }
   ]
 }
