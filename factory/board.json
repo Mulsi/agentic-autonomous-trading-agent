@@ -322,6 +322,20 @@
       "reason": "migration 0006 and yaml approved by the human",
       "builder": "a338405b95f2b1707",
       "updatedAt": "2026-11-26T17:59:38Z"
+    },
+    {
+      "id": "016-claude-decisions",
+      "title": "M5 Claude decisions",
+      "branch": "factory/016-claude-decisions",
+      "stage": "build",
+      "round": 1,
+      "maxRounds": 2,
+      "rounds": [],
+      "gate": "pending",
+      "needsHuman": true,
+      "reason": "lean mode; safety milestone; migration needs human",
+      "builder": "",
+      "updatedAt": "2026-11-26T18:00:09Z"
     }
   ]
 }
