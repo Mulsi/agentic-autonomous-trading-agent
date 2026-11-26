@@ -327,15 +327,21 @@
       "id": "016-claude-decisions",
       "title": "M5 Claude decisions",
       "branch": "factory/016-claude-decisions",
-      "stage": "build",
+      "stage": "needs-human",
       "round": 1,
       "maxRounds": 2,
-      "rounds": [],
+      "rounds": [
+        {
+          "reviews": {
+            "security": "PASS"
+          }
+        }
+      ],
       "gate": "pending",
       "needsHuman": true,
-      "reason": "lean mode; safety milestone; migration needs human",
+      "reason": "migration 0007, protected config.module.ts change, provisional values",
       "builder": "ab8e34ee562bd7667",
-      "updatedAt": "2026-11-26T18:00:09Z"
+      "updatedAt": "2026-11-26T18:18:59Z"
     },
     {
       "id": "017-tuning",

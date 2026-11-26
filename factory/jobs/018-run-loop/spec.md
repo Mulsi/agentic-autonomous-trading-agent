@@ -29,3 +29,8 @@ Follow `SLICE_1_PLAN.md` §5 S11 (minimal) and D11 and D14. The `CLAUDE.md` rule
 ## Done when
 
 `pnpm test`, `pnpm lint` and `pnpm build` pass. `pnpm test:db` passes against the main Postgres on 127.0.0.1:55432, using throwaway `trader_test_*` only. `build.md` gives the exact commands to start, check and stop the trader.
+
+## From the M5 review (fix in M6)
+
+- **Escape `<` in the snapshot.** The snapshot's canonical JSON must escape `<` as `<`, so earlier Claude text, such as `earlier_reassessments[].reason`, can never close the prompt's data frame. Alternatively, pass only code-side reason codes back into later snapshots. Add one test.
+- **Outer timeout.** When the guard's outer timeout fires after a process started, record `process_started=true`.
