@@ -217,6 +217,30 @@
       "status": "passing"
     },
     {
+      "file": "local-trading-agent-backend/test/unit/market-data/binance-spot-endpoints.property.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criterion 4 (fast-check, 600 to 2,000 runs): every builder URL is allowed; an arbitrary string, or an allowed URL with one character inserted, deleted or changed, is allowed exactly when a builder reproduces it byte for byte from its parsed parts",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/market-data/binance-spot-endpoints.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criteria 1 to 3: timeUrl, exchangeInfoUrl and klinesUrl give exact strings built from the imported origin constant; each bad symbol from S1b, intervals 5m and 1M, negative, 1.5, 2**53 and NaN times, startTime after endTime and limits 0, 1001 and 1.5 throw naming the argument; isAllowedRestUrl refuses every committed signed, account, order and withdrawal path, a klines URL with signature, timestamp, recvWindow or apiKey added or a parameter removed, repeated, moved or emptied, path tricks and host tricks",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/market-data/binance-spot.property.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criteria 15 and 21 (fast-check, 500 and 250 runs): for generated serverTime, closeDelayMs, interval, range and an optional forming bar, every requested endTime is below the closed boundary, every returned candle closes before asOfMs, range.toMs never passes toMs and requestedRange echoes the input; adjacent calls chained through result.history accept, flag and leave unjudged exactly the bars one validateKlines over the whole range does",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/market-data/binance-spot.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criteria 13, 14, 16 to 21 and 23 with a fake RestHttpGet and fake clocks: time then klines with no retry and every time and klines failure as UNKNOWN after one or two GETs; closure by serverTime minus closeDelayMs (an empty range makes no klines GET, one closed slot gives limit=1) and wall or monotonic clocks an hour or a day off change nothing; no open field (type-level), a forming bar is quarantined and no slot appears twice, one validateKlines call with exactly the served rows; the 8-row REST fixture equals the bulk CSV fixture with timeUnits ms 8 and every row counted; body caps, too_large, bad_encoding, bad_json, bad_shape, too_many_rows and field_too_long reject before validateKlines, a 64-character field reaches it and a JSON number price is bad_number; exchangeInfo OK, BREAK, symbol_mismatch and bad_shape cases and the lowered ceiling; 429 and 418 blocks, the 5999 header, the missing header window, http_error 500 and serialized concurrent calls; argument errors before any GET; opaque history (plain array, spread copy, other symbol or interval throw TypeError before any GET; UNKNOWN has no history and the earlier one still works); hostile strings quarantined with raw rows intact and absent from every UNKNOWN and thrown error",
+      "status": "passing"
+    },
+    {
       "file": "local-trading-agent-backend/test/unit/market-data/binance-vision.spec.ts",
       "milestone": "S1",
       "covers": "bulk file names, URLs from the origin constant and UTC ranges (daily, monthly, leap February, year end) under TZ UTC, Europe/Ljubljana and Pacific/Chatham; every invalid symbol, interval, period, date and from > to throws naming the argument; parseChecksum accepts one or two spaces and rejects upper case, wrong length, other or path names, extra lines, empty and over-size bodies; a 500-run property that zipUrl has exactly the expected path segments with no .., % or empty segment",
@@ -241,6 +265,12 @@
       "status": "passing"
     },
     {
+      "file": "local-trading-agent-backend/test/unit/market-data/data-health.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criterion 22: trailingFlatRun is 0 for an empty list, 3 for three flat bars after a normal one, 0 when the last bar is not flat, and compares by Decimal.eq; closedKlines over the 6 committed flat bars reports trailingFlatBars 6 and accepts them; no src line naming trailingFlatBars or trailingFlatRun compares it with a number",
+      "status": "passing"
+    },
+    {
       "file": "local-trading-agent-backend/test/unit/market-data/normalizer.spec.ts",
       "milestone": "S1",
       "covers": "D12 normalizeEpoch: ms and µs numbers and strings, the ms and µs range properties with no value read as both units, and every rejected case (range ends, the band between, nanoseconds, fractions, negatives, padded or hex strings, unsafe integers, null, bigint); the fixture bar in bulk CSV µs and REST JSON ms gives equal candles; each row reason from malformed_row to volume_inconsistent with first-in-order wins; OHLC and volume properties for every interval and both units, single mutations, zero-volume flat bars; Decimal money fields, an 18th-digit low that a float compare would accept, and the alignment and close-time rules per interval and unit",
@@ -249,7 +279,37 @@
     {
       "file": "local-trading-agent-backend/test/unit/market-data/purity.spec.ts",
       "milestone": "S1",
-      "covers": "text scan: normalizer.ts, validator.ts and shared/decimal.ts import only decimal.js, zod and src/shared or src/market-data modules (no Nest, Drizzle, pg, pino, src/db, src/config, node:fs, node:http, node:https, node:net, ws, undici) and use no clock, randomness, environment, fetch or console; no market-data source, test or fixture names a URL scheme or a Binance host; S1b: binance-vision.ts and bulk-csv.ts are pure too; the endpoint scan allows only the one origin constant in binance-vision.ts, exactly once, and no other src file names the host",
+      "covers": "text scan: normalizer.ts, validator.ts and shared/decimal.ts import only decimal.js, zod and src/shared or src/market-data modules (no Nest, Drizzle, pg, pino, src/db, src/config, node:fs, node:http, node:https, node:net, ws, undici) and use no clock, randomness, environment, fetch or console; no market-data source, test or fixture names a URL scheme or a Binance host; S1b: binance-vision.ts and bulk-csv.ts are pure too; the endpoint scan allows only the one origin constant in binance-vision.ts, exactly once, and no other src file names the host; S1c: binance-spot-endpoints.ts, rest-payloads.ts, rest-rate-limit.ts, data-health.ts and binance-spot.ts are pure too; the endpoint scan allows a second exception, the REST origin constant in binance-spot-endpoints.ts, exactly once and no other URL, and no other src file names that host; binance-spot.ts names no Date.now, performance, fetch(, hrtime, setTimeout or logger; the REST files import no logger",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/market-data/rest-http.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criterion 5: the production RestHttpGet rejects every refused URL with a RangeError naming no part of it, with neither get nor globalThis.fetch called; an allowed URL reaches get with its limits and pick list unchanged",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/market-data/rest-rate-limit.property.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criterion 12 (fast-check, 600 runs): generated operations, statuses (200, 400, 418, 429, 500, timeout, network), present, absent or malformed weight and Retry-After headers and monotonic clock steps; a model from the spec predicts each refusal and its reason, nothing is sent during a block or over budget, klines follows only a good time answer within budget, and the GETs the fake sees equal the admitted requests",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/market-data/rest-rate-limit.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criteria 8 to 11: parseSpotRestOptions throws naming the field for each of the six left out, an unknown key, 0, -1, 1.5, '5', 2**53 and NaN, closeDelayMs 900000 and maxUsedWeight1m below time + klines, and the limiter and adapter text has no .default(, .catch( or ?? on an option; used-weight and Retry-After headers read only 1 to 9 digits; admission at 97 + 3 of 100 and refusal at 98 with the time left in the window, readings replace the count, the count falls to 0 exactly 60000 ms after the reading, no header or a failure fills the window, the exchange limit lowers but never raises the ceiling; 429 and 418 block for exactly Retry-After, an unreadable one for backoffWithoutRetryAfterMs, and a shorter second block never shortens the first",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/market-data/rest-smoke.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criterion 28: run with all six flags and a fake serving the fixtures prints exactly one JSON line (the three request paths, exchangeInfo OK and the 96-row day as 96 accepted, nothing quarantined or missing, unjudged 5, timeUnits ms 96) and returns 0; an UNKNOWN answer returns 1; each flag left out, an unknown, repeated, valueless or invalid flag, or a value of 0 returns 2 naming the flag with no GET; no fixture price or volume string is printed; it succeeds with an empty process.env and adds no package.json script",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/market-data/reuse.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criteria 17 and 27: normalizer.ts, validator.ts, bulk-loader.ts and vision-http.ts are byte-identical to git show main, and binance-spot.ts imports validateKlines and checkSymbol rather than defining its own",
       "status": "passing"
     },
     {
@@ -273,7 +333,7 @@
     {
       "file": "local-trading-agent-backend/test/unit/shared/bounded-fetch.spec.ts",
       "milestone": "S1",
-      "covers": "boundedGet against a loopback server: a body of exactly maxBytes, a Content-Length of maxBytes + 1 refused before the body is sent, a chunked body past maxBytes cut off, 301 and 302 give redirect without requesting the target, a silent server times out within the limit, a 404 comes back with an empty body, a closed port is network, only GETs; fetch( appears only in bounded-fetch.ts; the production HttpGet refuses URLs outside the spot bulk-data path, traversal, escapes, queries and look-alike hosts without calling fetch",
+      "covers": "boundedGet against a loopback server: a body of exactly maxBytes, a Content-Length of maxBytes + 1 refused before the body is sent, a chunked body past maxBytes cut off, 301 and 302 give redirect without requesting the target, a silent server times out within the limit, a 404 comes back with an empty body, a closed port is network, only GETs; fetch( appears only in bounded-fetch.ts; the production HttpGet refuses URLs outside the spot bulk-data path, traversal, escapes, queries and look-alike hosts without calling fetch; S1c: with pickHeaders, 200, 429, 418 and 500 answers carry exactly the picked headers the server sent (429 and 418 with an empty body), unpicked set-cookie and x-mbx-apikey are never returned, a 64-character value is kept and a 65-character one left out, no option means no headers key, and a bad pick list is refused; the server sees GET with no body and no x-mbx-apikey, authorization or cookie header, and fetch gets a RequestInit of exactly method, redirect and signal",
       "status": "passing"
     },
     {
@@ -295,6 +355,12 @@
       "status": "passing"
     },
     {
+      "file": "local-trading-agent-backend/test/unit/tooling/no-credentials.spec.ts",
+      "milestone": "S1",
+      "covers": "S1c criterion 6: no non-spec src file contains x-mbx-apikey in any case, apiKey, signature, recvWindow, createHmac, BINANCE_API or secretKey, or POST, PUT or PATCH as a word; no binance-spot*, rest-* or rest-smoke file contains process.env, node:crypto or --env-file; the settings keys are still DATABASE_IDENTITY, DATABASE_URL and TRADER_MODE",
+      "status": "passing"
+    },
+    {
       "file": "local-trading-agent-backend/test/unit/tooling/parsers.spec.ts",
       "milestone": "S0",
       "covers": "strict YAML (plain or simply quoted keys), TOML and Makefile readers used by the repo-file checks",
@@ -303,7 +369,7 @@
     {
       "file": "local-trading-agent-backend/test/unit/tooling/repo-files.spec.ts",
       "milestone": "S0",
-      "covers": ".env.example has the three schema keys with a blank DATABASE_IDENTITY and unchanged URL and mode lines, ANTHROPIC_API_KEY gone outside the logging key paths, progress.md (S0a to S0e done, S0 complete, the S0e current state and setup steps, hand-offs to S7a, S7b, S11a and S12, three keys, @isaacs/nonrecursive-glob-match in the Dependencies settlement) and tests.json at the repo root; the identity setup is limited to a database's first run, and a mismatch marker is never copied into .env (round 2); S0f: the dependencies.spec.ts entry text names verifyDepsBeforeRun, and Current state names sqlstate, jsonb and precision; S0g: S0g done, S0a to S0g merged in Next, and the Database section names config --images and the run-time --pull never choice, not --pull missing; S1a: S1a done, S1b next, a Market data subsection in Current state naming normalizer.ts, validator.ts, D12 and freshness, a Market data settlement naming S1b and S10b, and decimal.js in the Dependencies settlement; S1b: S1b done, S1c next, Current state Market data names bulk-loader.ts, CHECKSUM and market_data_quarantine, the Market data settlement names S1c and S2c, and the root .gitignore lists *.zip and *.CHECKSUM",
+      "covers": ".env.example has the three schema keys with a blank DATABASE_IDENTITY and unchanged URL and mode lines, ANTHROPIC_API_KEY gone outside the logging key paths, progress.md (S0a to S0e done, S0 complete, the S0e current state and setup steps, hand-offs to S7a, S7b, S11a and S12, three keys, @isaacs/nonrecursive-glob-match in the Dependencies settlement) and tests.json at the repo root; the identity setup is limited to a database's first run, and a mismatch marker is never copied into .env (round 2); S0f: the dependencies.spec.ts entry text names verifyDepsBeforeRun, and Current state names sqlstate, jsonb and precision; S0g: S0g done, S0a to S0g merged in Next, and the Database section names config --images and the run-time --pull never choice, not --pull missing; S1a: S1a done, S1b next, a Market data subsection in Current state naming normalizer.ts, validator.ts, D12 and freshness, a Market data settlement naming S1b and S10b, and decimal.js in the Dependencies settlement; S1b: S1b done, Current state Market data names bulk-loader.ts, CHECKSUM and market_data_quarantine, the Market data settlement names S1c and S2c, and the root .gitignore lists *.zip and *.CHECKSUM; S1c: S1c done, S1d next (the S0-complete case now names S1d), Current state Market data names binance-spot.ts, x-mbx-used-weight-1m, Retry-After and serverTime, and the Market data settlement names S1d, S11a and S3",
       "status": "passing"
     },
     {

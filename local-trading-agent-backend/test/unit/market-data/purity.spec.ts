@@ -10,6 +10,12 @@ const PURE_FILES = [
   'src/shared/decimal.ts',
   'src/market-data/binance-vision.ts',
   'src/market-data/bulk-csv.ts',
+  // S1c criterion 24.
+  'src/market-data/binance-spot-endpoints.ts',
+  'src/market-data/rest-payloads.ts',
+  'src/market-data/rest-rate-limit.ts',
+  'src/market-data/data-health.ts',
+  'src/market-data/binance-spot.ts',
 ];
 
 /** Every module specifier in `import ... from`, `export ... from`, `import()` and `require()`. */
@@ -143,11 +149,16 @@ describe('no live endpoints (criterion 26)', () => {
   // S1b criterion 30: one exception, the origin constant in binance-vision.ts.
   const VISION = 'src/market-data/binance-vision.ts';
   const ORIGIN = ['https', '://data.', 'binance', '.vision'].join('');
+  // S1c criterion 24: a second exception, the REST origin constant.
+  const SPOT = 'src/market-data/binance-spot-endpoints.ts';
+  const SPOT_ORIGIN = ['https', '://api.', 'binance', '.com'].join('');
 
   /** The file's text, lower case, with the one allowed origin taken out. */
   const scanned = (path: string): string => {
     const text = readAppFile(path).toLowerCase();
-    return path === VISION ? text.replace(ORIGIN, '') : text;
+    if (path === VISION) return text.replace(ORIGIN, '');
+    if (path === SPOT) return text.replace(SPOT_ORIGIN, '');
+    return text;
   };
 
   it.each(needles)('no file contains %s', (needle) => {
@@ -164,6 +175,38 @@ describe('no live endpoints (criterion 26)', () => {
     expect(text.replace(ORIGIN, '')).not.toMatch(/[a-z][a-z0-9+.-]*:\/\//i);
   });
 
+  it('binance-spot-endpoints.ts holds the REST origin exactly once, and no other URL (S1c)', () => {
+    const text = readAppFile(SPOT);
+
+    expect(text.split(SPOT_ORIGIN)).toHaveLength(2);
+    expect(text.toLowerCase().split(SPOT_ORIGIN)).toHaveLength(2);
+    expect(text).toContain(`BINANCE_SPOT_REST_ORIGIN = '${SPOT_ORIGIN}'`);
+    expect(text.replace(SPOT_ORIGIN, '')).not.toMatch(
+      /[a-z][a-z0-9+.-]*:\/\//i,
+    );
+  });
+
+  it('scans the S1c files too', () => {
+    expect(files).toEqual(
+      expect.arrayContaining([
+        SPOT,
+        'src/market-data/binance-spot.ts',
+        'test/unit/market-data/binance-spot.spec.ts',
+        'test/fixtures/market-data/btcusdt-exchange-info.rest.json',
+        'test/fixtures/market-data/refused-urls.ts',
+      ]),
+    );
+  });
+
+  it('no other file under src/ names the REST host, in any case (S1c)', () => {
+    const host = ['binance', '.com'].join('');
+    const offenders = listAppFiles('src').filter(
+      (path) => path !== SPOT && readAppFile(path).toLowerCase().includes(host),
+    );
+
+    expect(offenders).toEqual([]);
+  });
+
   it('no other file under src/ names the bulk-data host', () => {
     const host = ['binance', '.vision'].join('');
     const offenders = listAppFiles('src').filter(
@@ -173,4 +216,44 @@ describe('no live endpoints (criterion 26)', () => {
 
     expect(offenders).toEqual([]);
   });
+});
+
+describe('the adapter takes its clocks and network from deps (S1c criterion 24)', () => {
+  const text = readAppFile('src/market-data/binance-spot.ts');
+
+  it.each([
+    ['Date', '.now'],
+    ['perfor', 'mance'],
+    ['fetch', '('],
+    ['hrtime', ''],
+    ['setTimeout', ''],
+  ])('binance-spot.ts never names %s%s', (a, b) => {
+    expect(text).not.toContain(a + b);
+  });
+
+  it.each(['nestjs-pino', "'pino'", 'Logger', 'console'])(
+    'binance-spot.ts imports no logger: %s',
+    (needle) => {
+      expect(text).not.toContain(needle);
+    },
+  );
+});
+
+describe('the REST files import no logger (S1c criterion 23)', () => {
+  const restFiles = listAppFiles('src/market-data').filter((path) =>
+    /\/(binance-spot[^/]*|rest-[^/]*|data-health)\.ts$/.test(path),
+  );
+
+  it('finds the REST files', () => {
+    expect(restFiles.length).toBe(7);
+  });
+
+  it.each(['nestjs-pino', "'pino'", 'Logger', 'console.', '@nestjs/'])(
+    'no REST file names %s',
+    (needle) => {
+      expect(
+        restFiles.filter((path) => readAppFile(path).includes(needle)),
+      ).toEqual([]);
+    },
+  );
 });

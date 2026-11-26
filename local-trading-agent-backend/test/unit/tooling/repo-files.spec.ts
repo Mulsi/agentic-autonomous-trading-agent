@@ -124,8 +124,8 @@ describe('progress.md', () => {
     expect(database).not.toContain('--pull missing');
   });
 
-  it('says S0 is complete and names S1c as next', () => {
-    expect(next).toMatch(/^- S1c /m);
+  it('says S0 is complete and names S1d as next', () => {
+    expect(next).toMatch(/^- S1d /m);
     expect(next).toContain('S0 is complete');
     expect(next).not.toMatch(/^- S0/m);
   });
@@ -199,6 +199,39 @@ describe('progress.md', () => {
 
       expect(settlement).toContain('S1c');
       expect(settlement).toContain('S2c');
+    });
+  });
+
+  describe('S1c', () => {
+    it('marks S1c done', () => {
+      expect(progress).toMatch(/^- \[x\] S1c /m);
+    });
+
+    it('describes the REST adapter in Current state', () => {
+      const marketData = subsection(
+        section(progress, 'Current state'),
+        'Market data',
+      );
+
+      for (const needle of [
+        '`binance-spot.ts`',
+        'x-mbx-used-weight-1m',
+        'Retry-After',
+        'serverTime',
+      ]) {
+        expect(marketData).toContain(needle);
+      }
+    });
+
+    it('hands the market data settlement on to S1d, S11a and S3', () => {
+      const settlement = subsection(
+        section(progress, 'Settlements'),
+        'Market data',
+      );
+
+      for (const needle of ['S1d', 'S11a', 'S3']) {
+        expect(settlement).toContain(needle);
+      }
     });
   });
 
