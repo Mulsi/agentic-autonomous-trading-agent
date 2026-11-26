@@ -348,7 +348,7 @@
       "gate": "pending",
       "needsHuman": true,
       "reason": "lean mode; human decides on new params",
-      "builder": "",
+      "builder": "a65fa595dd154f70a",
       "updatedAt": "2026-11-26T18:08:07Z"
     }
   ]
