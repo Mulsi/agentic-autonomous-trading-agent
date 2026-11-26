@@ -9,6 +9,9 @@ export const MAX_TIME_BODY_BYTES = 1024;
 /** `GET /api/v3/exchangeInfo` for one symbol is a few KiB. 256 KiB. */
 export const MAX_EXCHANGE_INFO_BODY_BYTES = 256 * 1024;
 
+/** `GET /api/v3/ticker/bookTicker` for one symbol is about 150 bytes. 1 KiB. */
+export const MAX_BOOK_TICKER_BODY_BYTES = 1024;
+
 /** `GET /api/v3/klines`: 1,000 rows of about 200 bytes. 1 MiB. */
 export const MAX_KLINES_BODY_BYTES = 1024 * 1024;
 

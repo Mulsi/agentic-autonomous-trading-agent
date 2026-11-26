@@ -24,7 +24,7 @@ import { appRoot, readAppFile } from '../../fixtures/repo.js';
 
 const VALID = {
   maxUsedWeight1m: 100,
-  weights: { time: 1, exchangeInfo: 20, klines: 2 },
+  weights: { time: 1, exchangeInfo: 20, klines: 2, bookTicker: 2 },
   backoffWithoutRetryAfterMs: 120_000,
   closeDelayMs: 1000,
 };
@@ -374,7 +374,7 @@ describe('the market-data config (M1)', () => {
     expect(parseLiveConfig(set)).toEqual({
       spotRest: {
         maxUsedWeight1m: 6000,
-        weights: { time: 1, exchangeInfo: 20, klines: 2 },
+        weights: { time: 1, exchangeInfo: 20, klines: 2, bookTicker: 2 },
         backoffWithoutRetryAfterMs: 120000,
         closeDelayMs: 2000,
       },

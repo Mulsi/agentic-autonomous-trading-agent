@@ -41,7 +41,13 @@ export const REFUSED_URLS: readonly string[] = [
   ...ACCOUNT_PATHS.map((path) => `${ORIGIN}${path}?symbol=BTCUSDT`),
   `${ORIGIN}/api/v3/exchangeInfo`,
   `${ORIGIN}/api/v3/exchangeInfo?symbols=BTCUSDT`,
-  `${ORIGIN}/api/v3/ticker/bookTicker?symbol=BTCUSDT`,
+  // M4 allows bookTicker for one symbol only.
+  `${ORIGIN}/api/v3/ticker/bookTicker`,
+  `${ORIGIN}/api/v3/ticker/bookTicker?symbols=BTCUSDT`,
+  `${ORIGIN}/api/v3/ticker/bookTicker?symbol=btcusdt`,
+  `${ORIGIN}/api/v3/ticker/bookTicker?symbol=BTCUSDT&x=1`,
+  `${ORIGIN}/api/v3/ticker/24hr?symbol=BTCUSDT`,
+  `${ORIGIN}/api/v3/ticker/price?symbol=BTCUSDT`,
 
   // A valid klines URL with one change.
   `${KLINES}&signature=abc`,

@@ -30,16 +30,23 @@ const JOURNAL_ENTRIES = z
 /**
  * Everything outside `drizzle` after all migrations: the marker table and the
  * S1b market-data tables and the M3 stats tables (strategy_stats,
- * replay_test_runs), with what Postgres makes for each (row type, array
+ * replay_test_runs) and the M4 risk and paper tables (two extra indexes), with what Postgres makes for each (row type, array
  * type, primary-key index, and the unique index on `assets`). Nothing else.
  */
 const MIGRATED_OBJECTS = [
   { schema: 'public', name: '_assets', kind: 'type' },
   { schema: 'public', name: '_candles', kind: 'type' },
   { schema: 'public', name: '_database_identity', kind: 'type' },
+  { schema: 'public', name: '_fills', kind: 'type' },
+  { schema: 'public', name: '_kill_switch', kind: 'type' },
   { schema: 'public', name: '_market_data_quarantine', kind: 'type' },
+  { schema: 'public', name: '_orders', kind: 'type' },
+  { schema: 'public', name: '_paper_account', kind: 'type' },
+  { schema: 'public', name: '_positions', kind: 'type' },
   { schema: 'public', name: '_replay_test_runs', kind: 'type' },
+  { schema: 'public', name: '_risk_events', kind: 'type' },
   { schema: 'public', name: '_strategy_stats', kind: 'type' },
+  { schema: 'public', name: '_trade_entry_counter', kind: 'type' },
   { schema: 'public', name: 'assets', kind: 'relation r' },
   { schema: 'public', name: 'assets', kind: 'type' },
   {
@@ -54,15 +61,46 @@ const MIGRATED_OBJECTS = [
   { schema: 'public', name: 'database_identity', kind: 'relation r' },
   { schema: 'public', name: 'database_identity', kind: 'type' },
   { schema: 'public', name: 'database_identity_pkey', kind: 'relation i' },
+  { schema: 'public', name: 'fills', kind: 'relation r' },
+  { schema: 'public', name: 'fills', kind: 'type' },
+  { schema: 'public', name: 'fills_pkey', kind: 'relation i' },
+  { schema: 'public', name: 'kill_switch', kind: 'relation r' },
+  { schema: 'public', name: 'kill_switch', kind: 'type' },
+  { schema: 'public', name: 'kill_switch_pkey', kind: 'relation i' },
   { schema: 'public', name: 'market_data_quarantine', kind: 'relation r' },
   { schema: 'public', name: 'market_data_quarantine', kind: 'type' },
   { schema: 'public', name: 'market_data_quarantine_pkey', kind: 'relation i' },
+  { schema: 'public', name: 'orders', kind: 'relation r' },
+  { schema: 'public', name: 'orders', kind: 'type' },
+  { schema: 'public', name: 'orders_pkey', kind: 'relation i' },
+  { schema: 'public', name: 'paper_account', kind: 'relation r' },
+  { schema: 'public', name: 'paper_account', kind: 'type' },
+  { schema: 'public', name: 'paper_account_pkey', kind: 'relation i' },
+  { schema: 'public', name: 'positions', kind: 'relation r' },
+  { schema: 'public', name: 'positions', kind: 'type' },
+  {
+    schema: 'public',
+    name: 'positions_one_open_per_symbol',
+    kind: 'relation i',
+  },
+  { schema: 'public', name: 'positions_pkey', kind: 'relation i' },
   { schema: 'public', name: 'replay_test_runs', kind: 'relation r' },
   { schema: 'public', name: 'replay_test_runs', kind: 'type' },
   { schema: 'public', name: 'replay_test_runs_pkey', kind: 'relation i' },
+  { schema: 'public', name: 'risk_events', kind: 'relation r' },
+  { schema: 'public', name: 'risk_events', kind: 'type' },
+  { schema: 'public', name: 'risk_events_pkey', kind: 'relation i' },
   { schema: 'public', name: 'strategy_stats', kind: 'relation r' },
   { schema: 'public', name: 'strategy_stats', kind: 'type' },
   { schema: 'public', name: 'strategy_stats_pkey', kind: 'relation i' },
+  { schema: 'public', name: 'trade_entry_counter', kind: 'relation r' },
+  { schema: 'public', name: 'trade_entry_counter', kind: 'type' },
+  { schema: 'public', name: 'trade_entry_counter_pkey', kind: 'relation i' },
+  {
+    schema: 'public',
+    name: 'trade_entry_counter_symbol_time',
+    kind: 'relation i',
+  },
 ];
 
 let admin: Client;

@@ -52,6 +52,14 @@ describe('the real schema follows the column conventions', () => {
       'market_data_quarantine',
       'strategy_stats',
       'replay_test_runs',
+      // M4: risk and paper execution.
+      'risk_events',
+      'trade_entry_counter',
+      'kill_switch',
+      'positions',
+      'orders',
+      'fills',
+      'paper_account',
     ]);
   });
 

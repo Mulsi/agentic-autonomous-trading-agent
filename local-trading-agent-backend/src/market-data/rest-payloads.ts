@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseNonNegativeDecimal, type Decimal } from '../shared/decimal.js';
 import { normalizeEpoch } from './normalizer.js';
 import { MAX_FIELD_CHARS } from './rest-limits.js';
 
@@ -14,7 +15,8 @@ export type PayloadFailure =
   | 'bad_server_time'
   | 'symbol_mismatch'
   | 'too_many_rows'
-  | 'field_too_long';
+  | 'field_too_long'
+  | 'bad_quote';
 
 export type PayloadResult<T> =
   | { readonly ok: true; readonly value: T }
@@ -77,9 +79,70 @@ const exchangeInfoSchema = z.object({
       status: z.string().regex(/^[A-Z_]{1,32}$/),
       baseAsset: field.min(1),
       quoteAsset: field.min(1),
+      filters: z
+        .array(z.looseObject({ filterType: field }))
+        .max(64)
+        .optional(),
     }),
   ),
 });
+
+/**
+ * The exchange filters an order must meet (M4 sizing). All Decimal. Prices
+ * round down to `tickSize`, quantities down to `stepSize`.
+ */
+export interface SymbolFilters {
+  readonly tickSize: Decimal;
+  readonly stepSize: Decimal;
+  readonly minQty: Decimal;
+  readonly maxQty: Decimal;
+  readonly minNotional: Decimal;
+}
+
+/** One decimal field of one filter, or undefined. */
+function filterDecimal(
+  filters: readonly Record<string, unknown>[],
+  type: string,
+  name: string,
+): Decimal | undefined {
+  const matches = filters.filter((each) => each.filterType === type);
+  if (matches.length !== 1) return undefined;
+  const value = (matches[0] as Record<string, unknown>)[name];
+  return typeof value === 'string' && value.length <= MAX_FIELD_CHARS
+    ? parseNonNegativeDecimal(value)
+    : undefined;
+}
+
+/**
+ * PRICE_FILTER, LOT_SIZE and NOTIONAL (or the older MIN_NOTIONAL), or
+ * undefined when any of them is missing, unreadable or not positive where it
+ * must be. Undefined filters fail the risk engine's exchange-filter check.
+ */
+export function parseSymbolFilters(
+  filters: readonly Record<string, unknown>[] | undefined,
+): SymbolFilters | undefined {
+  if (filters === undefined) return undefined;
+  const tickSize = filterDecimal(filters, 'PRICE_FILTER', 'tickSize');
+  const stepSize = filterDecimal(filters, 'LOT_SIZE', 'stepSize');
+  const minQty = filterDecimal(filters, 'LOT_SIZE', 'minQty');
+  const maxQty = filterDecimal(filters, 'LOT_SIZE', 'maxQty');
+  const minNotional =
+    filterDecimal(filters, 'NOTIONAL', 'minNotional') ??
+    filterDecimal(filters, 'MIN_NOTIONAL', 'minNotional');
+  if (
+    tickSize === undefined ||
+    stepSize === undefined ||
+    minQty === undefined ||
+    maxQty === undefined ||
+    minNotional === undefined ||
+    !tickSize.greaterThan(0) ||
+    !stepSize.greaterThan(0) ||
+    !maxQty.greaterThan(0)
+  ) {
+    return undefined;
+  }
+  return { tickSize, stepSize, minQty, maxQty, minNotional };
+}
 
 export interface ExchangeInfo {
   readonly symbol: string;
@@ -89,6 +152,8 @@ export interface ExchangeInfo {
   readonly quoteAsset: string;
   /** The exchange's own `REQUEST_WEIGHT` / `MINUTE` / `1` limit. */
   readonly requestWeightPerMinute: number;
+  /** Order filters (M4); undefined when absent or unreadable. */
+  readonly filters: SymbolFilters | undefined;
 }
 
 /** A one-symbol `GET /api/v3/exchangeInfo` answer for `symbol`. */
@@ -132,8 +197,57 @@ export function parseExchangeInfo(
       baseAsset: entry.baseAsset,
       quoteAsset: entry.quoteAsset,
       requestWeightPerMinute: weight.limit,
+      filters: parseSymbolFilters(entry.filters),
     },
   };
+}
+
+const bookTickerSchema = z.object({
+  symbol: field,
+  bidPrice: field,
+  bidQty: field,
+  askPrice: field,
+  askQty: field,
+});
+
+/** Best bid and ask for one symbol, exact. */
+export interface BookTicker {
+  readonly symbol: string;
+  readonly bid: Decimal;
+  readonly bidQty: Decimal;
+  readonly ask: Decimal;
+  readonly askQty: Decimal;
+}
+
+/**
+ * A one-symbol `GET /api/v3/ticker/bookTicker` answer for `symbol`. Prices
+ * must be positive decimal strings with ask >= bid; anything else is
+ * `bad_quote`, never a guessed price.
+ */
+export function parseBookTicker(
+  body: Uint8Array,
+  symbol: string,
+): PayloadResult<BookTicker> {
+  const decoded = decodeJson(body);
+  if (!decoded.ok) return decoded;
+  const shape = bookTickerSchema.safeParse(decoded.value);
+  if (!shape.success) return fail('bad_shape');
+  if (shape.data.symbol !== symbol) return fail('symbol_mismatch');
+  const bid = parseNonNegativeDecimal(shape.data.bidPrice);
+  const ask = parseNonNegativeDecimal(shape.data.askPrice);
+  const bidQty = parseNonNegativeDecimal(shape.data.bidQty);
+  const askQty = parseNonNegativeDecimal(shape.data.askQty);
+  if (
+    bid === undefined ||
+    ask === undefined ||
+    bidQty === undefined ||
+    askQty === undefined ||
+    !bid.greaterThan(0) ||
+    ask.lessThan(bid)
+  ) {
+    return fail('bad_quote');
+  }
+  return { ok: true, value: { symbol, bid, bidQty, ask, askQty } };
 }
 
 /**

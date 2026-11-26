@@ -36,6 +36,8 @@ describe('the backfill script (criterion 31)', () => {
       'pino-http',
       'reflect-metadata',
       'rxjs',
+      // M4: the RISK_POLICY.yaml parser, pinned exactly.
+      'yaml',
       'zod',
     ]);
     expect(Object.keys(devDependencies).sort()).toEqual([

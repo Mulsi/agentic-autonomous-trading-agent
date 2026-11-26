@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  index,
   integer,
   numeric,
   pgTable,
@@ -10,12 +11,14 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
 // Trading tables arrive with the milestone that first uses them (SLICE_1_PLAN
-// §7). This file holds the database identity marker (src/db/identity.ts) and,
-// since S1b, the market data the bulk loader stores.
+// §7). This file holds the database identity marker (src/db/identity.ts),
+// since S1b the market data the bulk loader stores, and since M4 the risk and
+// paper-trading tables.
 //
 // Column conventions, enforced by test/unit/db/schema-scan.spec.ts. The scan is
 // an allow-list: a column type not named here fails it.
@@ -229,4 +232,164 @@ export const replayTestRuns = pgTable('replay_test_runs', {
   ranAt: timestamp('ran_at', { withTimezone: true, precision: 3 })
     .notNull()
     .defaultNow(),
+});
+
+// --- M4: risk engine and paper execution ------------------------------------
+
+/** The §29 order states, written out (src/execution/order-state.ts). */
+const ORDER_STATE_SQL = sql.raw(
+  "'PROPOSED', 'RISK_CHECK', 'APPROVED', 'SUBMITTING', 'ACKNOWLEDGED', 'PARTIALLY_FILLED', 'FILLED', 'POSITION_ACTIVE', 'REJECTED', 'CANCEL_REQUESTED', 'CANCELLED', 'EXPIRED', 'FAILED', 'UNKNOWN'",
+);
+
+/**
+ * One row per evaluation (S7): every check's name, value, limit and result,
+ * in parallel arrays (json is banned here, see the conventions above).
+ * Append-only.
+ */
+export const riskEvents = pgTable(
+  'risk_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    symbol: text('symbol').notNull(),
+    kind: text('kind').notNull(),
+    evaluatedAtMs: bigint('evaluated_at_ms', { mode: 'number' }).notNull(),
+    approved: boolean('approved').notNull(),
+    checkNames: text('check_names').array().notNull(),
+    checkValues: text('check_values').array().notNull(),
+    checkLimits: text('check_limits').array().notNull(),
+    checkPasses: boolean('check_passes').array().notNull(),
+    quantity: numeric('quantity'),
+    recordedAt: timestamp('recorded_at', { withTimezone: true, precision: 3 })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check('risk_events_kind', sql`${table.kind} in ('entry', 'exit')`),
+  ],
+);
+
+/**
+ * D8 and master §22: one row per entry, written in the same transaction as
+ * the approving risk event. The 48-entry counter counts these rows.
+ */
+export const tradeEntryCounter = pgTable(
+  'trade_entry_counter',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    symbol: text('symbol').notNull(),
+    enteredAtMs: bigint('entered_at_ms', { mode: 'number' }).notNull(),
+    riskEventId: uuid('risk_event_id')
+      .notNull()
+      .references(() => riskEvents.id),
+  },
+  (table) => [
+    index('trade_entry_counter_symbol_time').on(
+      table.symbol,
+      table.enteredAtMs,
+    ),
+  ],
+);
+
+/**
+ * The kill switch (S7b): one row, latched. Only `kill` sets `engaged`, and
+ * only `resume` clears it. No row reads as OFF; the risk approval reads it in
+ * the same snapshot as the identity marker, so a stand-in database without
+ * the row is already refused by its marker.
+ */
+export const killSwitch = pgTable(
+  'kill_switch',
+  {
+    singleton: boolean('singleton').primaryKey().default(true),
+    engaged: boolean('engaged').notNull(),
+    reason: text('reason').notNull(),
+    changedAtMs: bigint('changed_at_ms', { mode: 'number' }).notNull(),
+  },
+  (table) => [check('kill_switch_singleton', sql`${table.singleton}`)],
+);
+
+/** Paper positions (S8, S10). `id` is the entry order's client order id. */
+export const positions = pgTable(
+  'positions',
+  {
+    id: text('id').primaryKey(),
+    symbol: text('symbol').notNull(),
+    status: text('status').notNull(),
+    quantity: numeric('quantity').notNull(),
+    initialQuantity: numeric('initial_quantity').notNull(),
+    costPerUnit: numeric('cost_per_unit').notNull(),
+    stepSize: numeric('step_size').notNull(),
+    mark: numeric('mark'),
+    entryPrice: numeric('entry_price').notNull(),
+    entryTimeMs: bigint('entry_time_ms', { mode: 'number' }).notNull(),
+    initialStop: numeric('initial_stop').notNull(),
+    stop: numeric('stop').notNull(),
+    tp1: numeric('tp1').notNull(),
+    tp2: numeric('tp2').notNull(),
+    trailDistance: numeric('trail_distance').notNull(),
+    timeStopAtMs: bigint('time_stop_at_ms', { mode: 'number' }).notNull(),
+    remaining: numeric('remaining').notNull(),
+    tp1Filled: boolean('tp1_filled').notNull(),
+    highWater: numeric('high_water'),
+    residentGeneration: integer('resident_generation').notNull(),
+    openedAtMs: bigint('opened_at_ms', { mode: 'number' }).notNull(),
+    closedAtMs: bigint('closed_at_ms', { mode: 'number' }),
+    closeReason: text('close_reason'),
+  },
+  (table) => [
+    check('positions_status', sql`${table.status} in ('OPEN', 'CLOSED')`),
+    // D8: one open position per asset.
+    uniqueIndex('positions_one_open_per_symbol')
+      .on(table.symbol)
+      .where(sql`${table.status} = 'OPEN'`),
+  ],
+);
+
+/** Paper orders with their §29 state. `client_order_id` is idempotent. */
+export const orders = pgTable(
+  'orders',
+  {
+    clientOrderId: text('client_order_id').primaryKey(),
+    symbol: text('symbol').notNull(),
+    side: text('side').notNull(),
+    type: text('type').notNull(),
+    quantity: numeric('quantity').notNull(),
+    triggerPrice: numeric('trigger_price'),
+    filledQuantity: numeric('filled_quantity').notNull(),
+    state: text('state').notNull(),
+    positionId: text('position_id'),
+    reason: text('reason'),
+    createdAtMs: bigint('created_at_ms', { mode: 'number' }).notNull(),
+    updatedAtMs: bigint('updated_at_ms', { mode: 'number' }).notNull(),
+  },
+  (table) => [
+    check('orders_side', sql`${table.side} in ('BUY', 'SELL')`),
+    check('orders_type', sql`${table.type} in ('MARKET', 'STOP', 'TARGET')`),
+    check('orders_state', sql`${table.state} in (${ORDER_STATE_SQL})`),
+  ],
+);
+
+/** Paper fills. Append-only. */
+export const fills = pgTable('fills', {
+  fillId: text('fill_id').primaryKey(),
+  clientOrderId: text('client_order_id')
+    .notNull()
+    .references(() => orders.clientOrderId),
+  symbol: text('symbol').notNull(),
+  side: text('side').notNull(),
+  quantity: numeric('quantity').notNull(),
+  price: numeric('price').notNull(),
+  fee: numeric('fee').notNull(),
+  atMs: bigint('at_ms', { mode: 'number' }).notNull(),
+});
+
+/** §7 paper_account: the cash ledger and equity, one row per saved moment. */
+export const paperAccount = pgTable('paper_account', {
+  atMs: bigint('at_ms', { mode: 'number' }).primaryKey(),
+  startingCash: numeric('starting_cash').notNull(),
+  cash: numeric('cash').notNull(),
+  equity: numeric('equity').notNull(),
+  realizedPnl: numeric('realized_pnl').notNull(),
+  feesPaid: numeric('fees_paid').notNull(),
+  dayStartMs: bigint('day_start_ms', { mode: 'number' }).notNull(),
+  dayStartEquity: numeric('day_start_equity').notNull(),
 });

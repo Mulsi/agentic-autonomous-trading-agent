@@ -1,6 +1,7 @@
 import type { BoundedGetResult } from '../shared/bounded-fetch.js';
 import {
   KLINES_MAX_LIMIT,
+  bookTickerUrl,
   exchangeInfoUrl,
   klinesUrl,
   timeUrl,
@@ -14,6 +15,7 @@ import {
   type KlineInterval,
 } from './normalizer.js';
 import {
+  MAX_BOOK_TICKER_BODY_BYTES,
   MAX_EXCHANGE_INFO_BODY_BYTES,
   MAX_KLINES_BODY_BYTES,
   MAX_TIME_BODY_BYTES,
@@ -21,9 +23,11 @@ import {
 } from './rest-limits.js';
 import type { RestHttpGet } from './rest-http.js';
 import {
+  parseBookTicker,
   parseExchangeInfo,
   parseKlinesPayload,
   parseServerTime,
+  type BookTicker,
   type ExchangeInfo,
   type PayloadFailure,
 } from './rest-payloads.js';
@@ -92,6 +96,18 @@ export interface ExchangeInfoOk extends ExchangeInfo {
 }
 
 export type ExchangeInfoResult = ExchangeInfoOk | SpotRestUnknown;
+
+/**
+ * A best bid and ask (M4). The exchange sends no time with it, so
+ * `receivedAtMs` is the wall clock when the answer arrived.
+ */
+export interface BookTickerOk extends BookTicker {
+  readonly status: 'OK';
+  readonly receivedAtMs: number;
+  readonly weightSource: WeightSource;
+}
+
+export type BookTickerResult = BookTickerOk | SpotRestUnknown;
 
 const histories = new WeakMap<object, readonly Candle[]>();
 
@@ -235,6 +251,8 @@ export type ClosedKlinesResult = ClosedKlinesOk | SpotRestUnknown;
 
 export interface SpotRest {
   exchangeInfo(symbol: string): Promise<ExchangeInfoResult>;
+  /** M4: the current best bid and ask, through the same limiter, no retries. */
+  bookTicker(symbol: string): Promise<BookTickerResult>;
   closedKlines(request: ClosedKlinesRequest): Promise<ClosedKlinesResult>;
 }
 
@@ -444,6 +462,24 @@ export function createSpotRest(
     return { status: 'OK', ...parsed.value, weightSource };
   }
 
+  async function runBookTicker(
+    symbol: string,
+    weight: number,
+  ): Promise<BookTickerResult> {
+    const refused = admitOrRefuse(weight);
+    if (refused !== undefined) return refused;
+    const response = await get(
+      bookTickerUrl(symbol),
+      MAX_BOOK_TICKER_BODY_BYTES,
+    );
+    if (!response.ok) return response.unknown;
+    const weightSource = lastWeightSource;
+    const receivedAtMs = deps.wallClockMs();
+    const parsed = parseBookTicker(response.body, symbol);
+    if (!parsed.ok) return { status: 'UNKNOWN', reason: parsed.reason };
+    return { status: 'OK', ...parsed.value, receivedAtMs, weightSource };
+  }
+
   async function runClosedKlines(
     request: CheckedRequest,
   ): Promise<ClosedKlinesResult> {
@@ -556,6 +592,14 @@ export function createSpotRest(
     async exchangeInfo(symbol) {
       const checked = checkSymbol(symbol);
       return enqueue(() => runExchangeInfo(checked));
+    },
+    async bookTicker(symbol) {
+      const checked = checkSymbol(symbol);
+      const weight = weights.bookTicker;
+      if (weight === undefined) {
+        throw new RangeError('weights.bookTicker is not configured');
+      }
+      return enqueue(() => runBookTicker(checked, weight));
     },
     async closedKlines(request) {
       const checked = checkRequest(request);
