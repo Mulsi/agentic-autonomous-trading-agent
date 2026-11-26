@@ -2,7 +2,7 @@ import { checkInterval, checkSymbol } from './binance-vision.js';
 import type { KlineInterval } from './normalizer.js';
 
 // The public spot REST endpoints (S1c). Pure: no I/O, clock or environment.
-// The app may reach exactly three paths on one origin, with fixed query
+// The app may reach exactly four paths on one origin, with fixed query
 // parameters, and nothing else: no signed, account, order or withdrawal
 // endpoint can be built here. Every argument is validated before a URL is
 // built, and a URL is only ever a join of validated segments.
@@ -20,6 +20,7 @@ export const KLINES_MAX_LIMIT = 1000;
 const TIME_PATH = '/api/v3/time';
 const EXCHANGE_INFO_PATH = '/api/v3/exchangeInfo';
 const KLINES_PATH = '/api/v3/klines';
+const BOOK_TICKER_PATH = '/api/v3/ticker/bookTicker';
 
 export interface KlinesQuery {
   readonly symbol: string;
@@ -68,6 +69,12 @@ export function exchangeInfoUrl(symbol: unknown): string {
   return `${BINANCE_SPOT_REST_ORIGIN}${EXCHANGE_INFO_PATH}?symbol=${checked}`;
 }
 
+/** `GET /api/v3/ticker/bookTicker` for one symbol (M4 paper fills). */
+export function bookTickerUrl(symbol: unknown): string {
+  const checked = checkSymbol(symbol);
+  return `${BINANCE_SPOT_REST_ORIGIN}${BOOK_TICKER_PATH}?symbol=${checked}`;
+}
+
 /** `GET /api/v3/klines`, with the five parameters in this exact order. */
 export function klinesUrl(query: KlinesQuery): string {
   const symbol = checkSymbol(query.symbol);
@@ -85,8 +92,9 @@ export function klinesUrl(query: KlinesQuery): string {
   );
 }
 
-/** The strict grammar of the two URLs with a query; values are rebuilt. */
+/** The strict grammar of the URLs with a query; values are rebuilt. */
 const EXCHANGE_INFO_QUERY = /^symbol=([A-Z0-9]{1,64})$/;
+const BOOK_TICKER_QUERY = EXCHANGE_INFO_QUERY;
 const KLINES_QUERY =
   /^symbol=([A-Z0-9]{1,64})&interval=([0-9a-z]{1,4})&startTime=([0-9]{1,16})&endTime=([0-9]{1,16})&limit=([0-9]{1,4})$/;
 
@@ -104,6 +112,10 @@ function rebuild(url: string): string | undefined {
     const match = EXCHANGE_INFO_QUERY.exec(query);
     return match === null ? undefined : exchangeInfoUrl(match[1]);
   }
+  if (path === 'ticker/bookTicker' && query !== undefined) {
+    const match = BOOK_TICKER_QUERY.exec(query);
+    return match === null ? undefined : bookTickerUrl(match[1]);
+  }
   if (path === 'klines' && query !== undefined) {
     const match = KLINES_QUERY.exec(query);
     if (match === null) return undefined;
@@ -119,7 +131,7 @@ function rebuild(url: string): string | undefined {
 }
 
 /**
- * True only for a string one of the three builders could have produced, byte
+ * True only for a string one of the four builders could have produced, byte
  * for byte: the parts are parsed by a strict grammar, rebuilt by the builder,
  * and compared. Anything else, including any other scheme, host, port,
  * user-info, path, case, parameter, order, escape or fragment, is false.

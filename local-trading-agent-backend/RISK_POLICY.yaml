@@ -1,0 +1,46 @@
+system:
+  mode: paper
+  default_action: WAIT
+  max_entries_per_asset_rolling_24h: 48     # hard, from master plan
+
+entry:
+  minimum_signals: 5                        # hard, from master plan
+  minimum_signal_families: 3                # hard, from master plan
+  minimum_independence_groups: 2            # slice 1 addition (stricter)
+  max_counted_signals_per_family: 2         # slice 1 addition (stricter)
+  require_data_health: true
+  require_reconciliation_clean: true
+  require_known_positive_ev: true
+  min_reward_risk_tp1: 1.5                  # provisional
+  stats_min_samples: 30                     # provisional
+
+sizing:                                     # all provisional, paper only
+  paper_starting_equity_usdt: 10000
+  risk_fraction_per_trade: 0.0025
+  stop_atr_min: 0.8
+  stop_atr_max: 3.0
+
+portfolio:                                  # all provisional, paper only
+  max_concurrent_positions: 3
+  max_asset_exposure_pct: 20
+  max_total_exposure_pct: 60
+  daily_loss_limit_pct: 1.5                 # breach → no new entries until next UTC day
+  cooldown_after_stop_minutes: 120
+
+execution:
+  max_spread_bps: 10                        # provisional
+  paper_slippage_bps: 5                     # provisional
+  paper_taker_fee_bps: 10                   # provisional
+  reject_on_stale_data: true
+  unknown_order_blocks_new_entries: true
+
+thesis_health:                              # thresholds VALIDATE in replay
+  bad_action: CLOSE_50_THEN_REASSESS
+  critical_action: EMERGENCY_CLOSE
+
+safety:
+  kill_on_reconciliation_failure: true
+  kill_on_unexpected_position: true
+  kill_on_database_integrity_failure: true
+
+provisional: true                           # loader refuses mode != paper while true

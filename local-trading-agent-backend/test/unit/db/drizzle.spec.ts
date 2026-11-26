@@ -89,8 +89,9 @@ describe('src/db/schema.ts', () => {
   });
 
   // S1b: the marker table plus the three market-data tables, exactly.
-  it('declares exactly six tables: the identity marker, the S1b market data and the M3 stats', () => {
-    expect(schema.match(/\bpgTable\(/g)).toHaveLength(6);
+  // M4 adds the seven risk and paper-execution tables.
+  it('declares exactly thirteen tables: the identity marker, the S1b market data, the M3 stats and the M4 risk and paper tables', () => {
+    expect(schema.match(/\bpgTable\(/g)).toHaveLength(13);
     expect(
       [...schema.matchAll(/pgTable\(\s*'(\w+)'/g)].map((match) => match[1]),
     ).toEqual([
@@ -100,6 +101,13 @@ describe('src/db/schema.ts', () => {
       'market_data_quarantine',
       'strategy_stats',
       'replay_test_runs',
+      'risk_events',
+      'trade_entry_counter',
+      'kill_switch',
+      'positions',
+      'orders',
+      'fills',
+      'paper_account',
     ]);
     expect(Object.keys(schemaModule)).toEqual([
       'databaseIdentity',
@@ -108,6 +116,13 @@ describe('src/db/schema.ts', () => {
       'marketDataQuarantine',
       'strategyStats',
       'replayTestRuns',
+      'riskEvents',
+      'tradeEntryCounter',
+      'killSwitch',
+      'positions',
+      'orders',
+      'fills',
+      'paperAccount',
     ]);
   });
 
@@ -204,7 +219,7 @@ describe('src/db/migrations', () => {
   });
 
   // S1b: the exact list, the marker table first.
-  it('creates only the marker table, the S1b market-data tables and the M3 stats tables', () => {
+  it('creates only the marker table, the S1b market-data tables, the M3 stats tables and the M4 risk and paper tables', () => {
     expect(across(/\bCREATE\s+TABLE\s+"?(\w+)"?/gi)).toEqual([
       ['0001_database_identity.sql', 'database_identity'],
       ['0004_market_data.sql', 'assets'],
@@ -212,8 +227,15 @@ describe('src/db/migrations', () => {
       ['0004_market_data.sql', 'market_data_quarantine'],
       ['0005_replay_stats.sql', 'replay_test_runs'],
       ['0005_replay_stats.sql', 'strategy_stats'],
+      ['0006_risk_paper.sql', 'fills'],
+      ['0006_risk_paper.sql', 'kill_switch'],
+      ['0006_risk_paper.sql', 'orders'],
+      ['0006_risk_paper.sql', 'paper_account'],
+      ['0006_risk_paper.sql', 'positions'],
+      ['0006_risk_paper.sql', 'risk_events'],
+      ['0006_risk_paper.sql', 'trade_entry_counter'],
     ]);
-    expect(allSql.match(/\bCREATE\s+TABLE\b/gi)).toHaveLength(6);
+    expect(allSql.match(/\bCREATE\s+TABLE\b/gi)).toHaveLength(13);
   });
 
   it('names only research_reader in CREATE ROLE and ALTER ROLE', () => {
@@ -413,14 +435,41 @@ describe('the app never writes the marker (S0e)', () => {
   // own two tables only.
   const CANDLE_STORE = 'src/market-data/candle-store.ts';
   const STATS_STORE = 'src/stats/stats-store.ts';
+  // M4: the three risk and paper writers.
+  const PAPER_STORE = 'src/execution/paper-store.ts';
+  const ENTRY_COUNTER = 'src/risk/entry-counter.ts';
+  const KILL_SWITCH = 'src/risk/kill-switch.ts';
 
-  it('no non-spec source outside the migrations but candle-store.ts and stats-store.ts contains .insert(', () => {
+  it('no non-spec source outside the migrations but the candle, stats, paper, entry-counter and kill-switch stores contains .insert(', () => {
     const offenders = sources
       .filter(({ text }) => text.includes('.insert('))
       .map(({ path }) => path)
       .sort();
 
-    expect(offenders).toEqual([CANDLE_STORE, STATS_STORE]);
+    expect(offenders).toEqual(
+      [
+        CANDLE_STORE,
+        STATS_STORE,
+        PAPER_STORE,
+        ENTRY_COUNTER,
+        KILL_SWITCH,
+      ].sort(),
+    );
+  });
+
+  it.each([
+    [PAPER_STORE, ['orders', 'fills', 'positions', 'paperAccount']],
+    [ENTRY_COUNTER, ['riskEvents', 'tradeEntryCounter']],
+    [KILL_SWITCH, ['killSwitch']],
+  ])('%s writes only its own tables', (path, tables) => {
+    const store = readAppFile(path);
+    const targets = [...store.matchAll(/\.insert\((\w+)\)/g)].map(
+      (match) => match[1],
+    );
+
+    expect(targets.length).toBeGreaterThan(0);
+    expect(new Set(targets)).toEqual(new Set(tables));
+    expect(store).not.toMatch(/\.insert\(databaseIdentity\)/);
   });
 
   it('no non-spec source outside the migrations contains .update(', () => {

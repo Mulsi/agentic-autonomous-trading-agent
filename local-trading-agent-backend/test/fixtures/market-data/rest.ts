@@ -74,7 +74,7 @@ export function dayRestRows(): unknown[][] {
 
 export { restJsonRows };
 
-export type Endpoint = 'time' | 'exchangeInfo' | 'klines';
+export type Endpoint = 'time' | 'exchangeInfo' | 'klines' | 'bookTicker';
 
 export type RestReply =
   | {
@@ -100,6 +100,7 @@ function endpointOf(url: string): Endpoint | 'other' {
   if (path === '/api/v3/time') return 'time';
   if (path === '/api/v3/exchangeInfo') return 'exchangeInfo';
   if (path === '/api/v3/klines') return 'klines';
+  if (path === '/api/v3/ticker/bookTicker') return 'bookTicker';
   return 'other';
 }
 
@@ -125,6 +126,7 @@ export class FakeRest implements RestHttpGet {
     time: [],
     exchangeInfo: [],
     klines: [],
+    bookTicker: [],
   };
   /** The exchange clock the default time answer reports. */
   serverTimeMs = 1790899200000 + 2 * 24 * 60 * 60 * 1000;
@@ -185,6 +187,19 @@ export class FakeRest implements RestHttpGet {
         })
         .slice(0, limit);
       return { status: 200, body: rows, headers: this.headers() };
+    }
+    if (endpoint === 'bookTicker') {
+      return {
+        status: 200,
+        body: {
+          symbol: queryOf(url).get('symbol'),
+          bidPrice: '60000.00000000',
+          bidQty: '1.50000000',
+          askPrice: '60000.01000000',
+          askQty: '2.00000000',
+        },
+        headers: this.headers(),
+      };
     }
     return { status: 404 };
   }
@@ -253,7 +268,7 @@ export class FakeClocks {
 /** The smoke check's option values, used here only as test values. */
 export const TEST_OPTIONS: SpotRestOptions = {
   maxUsedWeight1m: 6000,
-  weights: { time: 1, exchangeInfo: 20, klines: 2 },
+  weights: { time: 1, exchangeInfo: 20, klines: 2, bookTicker: 2 },
   backoffWithoutRetryAfterMs: 120_000,
   closeDelayMs: 1000,
 };

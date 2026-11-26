@@ -89,6 +89,8 @@ const scenario = fc
         time: input.time,
         exchangeInfo: input.exchangeInfo,
         klines: input.klines,
+        // M4: not exercised by this model's operations.
+        bookTicker: 2,
       },
       backoffWithoutRetryAfterMs: input.backoff,
       closeDelayMs: 1000,

@@ -1,6 +1,7 @@
 import {
   BINANCE_SPOT_REST_ORIGIN as ORIGIN,
   KLINES_MAX_LIMIT,
+  bookTickerUrl,
   exchangeInfoUrl,
   isAllowedRestUrl,
   klinesUrl,
@@ -44,9 +45,10 @@ describe('the builders give exact strings (criterion 1)', () => {
     expect(klinesUrl({ ...KLINES, limit: 1 })).toMatch(/&limit=1$/);
   });
 
-  it('the three builders give allowed URLs', () => {
+  it('the four builders give allowed URLs', () => {
     for (const url of [
       timeUrl(),
+      bookTickerUrl('BTCUSDT'),
       exchangeInfoUrl('BTCUSDT'),
       klinesUrl(KLINES),
     ]) {

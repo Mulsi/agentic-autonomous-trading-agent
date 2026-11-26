@@ -20,6 +20,12 @@ export interface SpotRestWeights {
   readonly time: number;
   readonly exchangeInfo: number;
   readonly klines: number;
+  /**
+   * M4: `GET /api/v3/ticker/bookTicker` for one symbol. Optional, so callers
+   * that never ask for a quote (the S1c smoke check) need not set it; without
+   * it `bookTicker()` throws before any request.
+   */
+  readonly bookTicker?: number;
 }
 
 export interface SpotRestOptions {
@@ -46,6 +52,7 @@ const optionsSchema = z
       time: positive,
       exchangeInfo: positive,
       klines: positive,
+      bookTicker: positive.optional(),
     }),
     backoffWithoutRetryAfterMs: positive,
     closeDelayMs: positive.refine((value) => value < INTERVAL_MS['15m'], {

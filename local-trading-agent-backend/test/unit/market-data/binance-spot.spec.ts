@@ -24,6 +24,7 @@ import {
   validateKlines,
   type KlineBatch,
 } from '../../../src/market-data/validator.js';
+import { Decimal } from '../../../src/shared/decimal.js';
 import {
   ANCHOR_MS,
   bulkCsvRows,
@@ -600,6 +601,14 @@ describe('exchangeInfo (criterion 19)', () => {
       baseAsset: 'BTC',
       quoteAsset: 'USDT',
       requestWeightPerMinute: 6000,
+      // M4: the order filters, exact.
+      filters: {
+        tickSize: new Decimal('0.01'),
+        stepSize: new Decimal('0.00001'),
+        minQty: new Decimal('0.00001'),
+        maxQty: new Decimal('9000'),
+        minNotional: new Decimal('5'),
+      },
       weightSource: 'header',
     });
     expect(http.urls()).toEqual([exchangeInfoUrl('BTCUSDT')]);
