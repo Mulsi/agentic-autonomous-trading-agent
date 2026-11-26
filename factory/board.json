@@ -260,7 +260,7 @@
       "id": "011-live-data",
       "title": "M1 Live data loop",
       "branch": "factory/011-live-data",
-      "stage": "build",
+      "stage": "merged",
       "round": 1,
       "maxRounds": 1,
       "rounds": [],
@@ -268,13 +268,13 @@
       "needsHuman": false,
       "reason": "lean mode",
       "builder": "aa1e08277133367c3",
-      "updatedAt": "2026-11-26T14:45:08Z"
+      "updatedAt": "2026-11-26T14:58:09Z"
     },
     {
       "id": "012-signals",
       "title": "M2 Features, regime, signals, gate, strategy",
       "branch": "factory/012-signals",
-      "stage": "build",
+      "stage": "merged",
       "round": 1,
       "maxRounds": 1,
       "rounds": [],
@@ -282,7 +282,21 @@
       "needsHuman": false,
       "reason": "lean mode",
       "builder": "a5142260991907dab",
-      "updatedAt": "2026-11-26T14:45:08Z"
+      "updatedAt": "2026-11-26T14:58:09Z"
+    },
+    {
+      "id": "013-replay-stats",
+      "title": "M3 Replay, exits and EV stats",
+      "branch": "factory/013-replay-stats",
+      "stage": "build",
+      "round": 1,
+      "maxRounds": 1,
+      "rounds": [],
+      "gate": "pending",
+      "needsHuman": true,
+      "reason": "lean mode; migration needs human",
+      "builder": "",
+      "updatedAt": "2026-11-26T14:58:09Z"
     }
   ]
 }
