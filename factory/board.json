@@ -297,6 +297,20 @@
       "reason": "migration 0005 approved by the human",
       "builder": "a7cb860acda5afdfa",
       "updatedAt": "2026-11-26T15:58:59Z"
+    },
+    {
+      "id": "014-risk-paper",
+      "title": "M4 Risk engine and paper execution",
+      "branch": "factory/014-risk-paper",
+      "stage": "build",
+      "round": 1,
+      "maxRounds": 2,
+      "rounds": [],
+      "gate": "pending",
+      "needsHuman": true,
+      "reason": "lean mode; safety milestone; migration needs human",
+      "builder": "",
+      "updatedAt": "2026-11-26T15:59:32Z"
     }
   ]
 }
