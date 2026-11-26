@@ -160,3 +160,73 @@ export const marketDataQuarantine = pgTable(
     ),
   ],
 );
+
+/**
+ * Baseline statistics from the S6 replay (M3), one row per bucket. R values
+ * are exact `numeric` strings, computed in Decimal from the fill model. The
+ * replay replaces a (strategy_version, split) set in one transaction. Every
+ * row is provisional (D6) until the W3 backtester replaces it.
+ */
+export const strategyStats = pgTable(
+  'strategy_stats',
+  {
+    strategyVersion: text('strategy_version').notNull(),
+    split: text('split').notNull(),
+    windowFilter: text('window_filter').notNull(),
+    marketRegime: text('market_regime').notNull(),
+    assetRegime: text('asset_regime').notNull(),
+    n: integer('n').notNull(),
+    wins: integer('wins').notNull(),
+    winRate: numeric('win_rate').notNull(),
+    avgWinR: numeric('avg_win_r'),
+    avgLossR: numeric('avg_loss_r'),
+    expectancyR: numeric('expectancy_r').notNull(),
+    expectancyGrossR: numeric('expectancy_gross_r').notNull(),
+    totalR: numeric('total_r').notNull(),
+    costModelVersion: text('cost_model_version').notNull(),
+    slippageBps: numeric('slippage_bps').notNull(),
+    takerFeeBps: numeric('taker_fee_bps').notNull(),
+    halfSpreadBps: numeric('half_spread_bps').notNull(),
+    dataFromMs: bigint('data_from_ms', { mode: 'number' }).notNull(),
+    dataToMs: bigint('data_to_ms', { mode: 'number' }).notNull(),
+    provisional: boolean('provisional').notNull().default(true),
+    computedAt: timestamp('computed_at', { withTimezone: true, precision: 3 })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: 'strategy_stats_pkey',
+      columns: [
+        table.strategyVersion,
+        table.split,
+        table.windowFilter,
+        table.marketRegime,
+        table.assetRegime,
+      ],
+    }),
+    check(
+      'strategy_stats_split',
+      sql`${table.split} in ('train', 'validation', 'test')`,
+    ),
+    check(
+      'strategy_stats_window_filter',
+      sql`${table.windowFilter} in ('all', 'd14')`,
+    ),
+    check('strategy_stats_provisional', sql`${table.provisional}`),
+    check('strategy_stats_n', sql`${table.n} >= 0 and ${table.wins} >= 0`),
+  ],
+);
+
+/**
+ * One row per strategy version whose test split has run (§5 S6: the test
+ * split runs once per strategy version). The replay inserts the row before
+ * it reads any test candle; a second insert for the same version conflicts,
+ * and the replay refuses.
+ */
+export const replayTestRuns = pgTable('replay_test_runs', {
+  strategyVersion: text('strategy_version').primaryKey(),
+  ranAt: timestamp('ran_at', { withTimezone: true, precision: 3 })
+    .notNull()
+    .defaultNow(),
+});

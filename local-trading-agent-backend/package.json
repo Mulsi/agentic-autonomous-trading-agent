@@ -22,6 +22,7 @@
     "start:prod": "node --env-file=../.env dist/main.js",
     "lint": "eslint src test",
     "poll-once": "node --env-file=../.env dist/poll-once.js",
+    "replay": "node --env-file=../.env dist/replay.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",

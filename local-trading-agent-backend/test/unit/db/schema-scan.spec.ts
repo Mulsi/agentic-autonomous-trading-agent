@@ -50,6 +50,8 @@ describe('the real schema follows the column conventions', () => {
       'assets',
       'candles',
       'market_data_quarantine',
+      'strategy_stats',
+      'replay_test_runs',
     ]);
   });
 
