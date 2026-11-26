@@ -393,7 +393,7 @@
     {
       "file": "local-trading-agent-backend/test/unit/signals/evaluate.spec.ts",
       "milestone": "M2",
-      "covers": "evaluateAt on a synthetic universe: deterministic, invariant to candles after t, stale symbol is data_unknown, missing BTC gives UNKNOWN regime and no candidates, derivatives never counted; M2 modules import only pure code (D13)",
+      "covers": "evaluateAt on a synthetic universe: deterministic, invariant to candles after t, stale symbol is data_unknown, missing BTC gives UNKNOWN regime and no candidates, derivatives never counted; M3.1: one missing slot deep in the lookback still evaluates, one in the last 4x15m is data_unknown 15m_recent_gap; M2 modules import only pure code (D13)",
       "status": "passing"
     },
     {
@@ -411,7 +411,7 @@
     {
       "file": "local-trading-agent-backend/test/unit/stats/replay.spec.ts",
       "milestone": "M3",
-      "covers": "replay on a synthetic universe: every entry fills at the open of the bar that opens at the signal close; a gap on that bar moves the fill to the new open and leaves the signal unchanged (no look-ahead); trades record the D14 flag and the d14 book trades only in-window signals; the D14 window in Europe/Ljubljana is DST-correct at 19:00 and 08:00",
+      "covers": "replay on a synthetic universe: every entry fills at the open of the bar that opens at the signal close; a gap on that bar moves the fill to the new open and leaves the signal unchanged (no look-ahead); trades record the D14 flag and the d14 book trades only in-window signals; M3.1: with a position open, a quarantined outlier crash bar that crosses the stop triggers the stop and is counted; the D14 window in Europe/Ljubljana is DST-correct at 19:00 and 08:00",
       "status": "passing"
     },
     {

@@ -113,7 +113,7 @@ export function renderReport(
         .map(([reason, count]) => `${reason} ${String(count)}`)
         .join(
           ', ',
-        )}. Missing 15m bars while a position was open: ${String(r.missingBarsWhileOpen)}.`,
+        )}. Missing 15m bars while a position was open: ${String(r.missingBarsWhileOpen)} with no candle at all, ${String(r.quarantinedBarsWhileOpen)} managed from a quarantined outlier candle. Exit fills from a quarantined candle: ${String(r.exitsFromQuarantinedBar)}.`,
     );
   }
 

@@ -45,7 +45,7 @@ export interface SymbolCandles {
 }
 
 export type DataProblem =
-  'insufficient_history' | 'bad_input' | 'gap' | 'stale';
+  'insufficient_history' | 'bad_input' | 'gap' | 'recent_gap' | 'stale';
 
 export type SymbolStatus =
   | 'candidate'
@@ -117,30 +117,68 @@ function closedCount(candles: readonly Candle[], t: number): number {
   return lo;
 }
 
+/**
+ * The lookback of `length` slots ending at the latest slot closed by t. Slots
+ * may be missing (M3.1), within two limits: none of the most recent
+ * `recentBars` slots, and at most `maxLookbackGapFraction` of the span. The
+ * candles present are returned as they are: a missing bar is never filled.
+ */
 function closedTail(
   candles: readonly Candle[],
   symbol: string,
   interval: KlineInterval,
   t: number,
   length: number,
+  recentBars: number,
 ): TailResult {
   const end = closedCount(candles, t);
-  if (end < length) return { ok: false, reason: 'insufficient_history' };
-  const tail = candles.slice(end - length, end);
+  if (end === 0) return { ok: false, reason: 'insufficient_history' };
   const step = INTERVAL_MS[interval];
+  const lastSlotOpen = t - (t % step) - step;
+  const windowStart = lastSlotOpen - (length - 1) * step;
+  let start = end;
+  while (start > 0 && (candles[start - 1] as Candle).openTimeMs >= windowStart)
+    start--;
+  const tail = candles.slice(start, end);
   for (let i = 0; i < tail.length; i++) {
     const candle = tail[i] as Candle;
-    if (candle.symbol !== symbol || candle.interval !== interval) {
+    if (
+      candle.symbol !== symbol ||
+      candle.interval !== interval ||
+      candle.openTimeMs % step !== 0
+    ) {
       return { ok: false, reason: 'bad_input' };
     }
     const prev = tail[i - 1];
-    if (prev !== undefined && candle.openTimeMs !== prev.openTimeMs + step) {
-      return { ok: false, reason: 'gap' };
+    if (prev !== undefined && candle.openTimeMs <= prev.openTimeMs) {
+      return { ok: false, reason: 'bad_input' };
     }
   }
-  const lastCandle = tail[tail.length - 1] as Candle;
-  if (candleCloseMs(lastCandle) !== t - (t % step)) {
+  const lastCandle = tail[tail.length - 1];
+  if (
+    lastCandle === undefined ||
+    candleCloseMs(lastCandle) !== t - (t % step)
+  ) {
     return { ok: false, reason: 'stale' };
+  }
+  // Sorted, unique and aligned, so the last `recentBars` slots are all
+  // present exactly when the candle `recentBars - 1` from the end opens there.
+  const recent = tail[tail.length - recentBars];
+  if (
+    recent === undefined ||
+    recent.openTimeMs !== lastSlotOpen - (recentBars - 1) * step
+  ) {
+    return { ok: false, reason: 'recent_gap' };
+  }
+  const maxMissing = Math.floor(
+    STRATEGY_PARAMS.maxLookbackGapFraction.value * length,
+  );
+  if (length - tail.length > maxMissing) {
+    const first = candles[0] as Candle;
+    return {
+      ok: false,
+      reason: first.openTimeMs > windowStart ? 'insufficient_history' : 'gap',
+    };
   }
   return { ok: true, tail };
 }
@@ -161,9 +199,17 @@ function prepare(
     '15m',
     t,
     P.history15mBars.value,
+    P.recentComplete15mBars.value,
   );
   if (!t15.ok) return { ok: false, reason: `15m_${t15.reason}` };
-  const t1h = closedTail(candles['1h'], symbol, '1h', t, P.history1hBars.value);
+  const t1h = closedTail(
+    candles['1h'],
+    symbol,
+    '1h',
+    t,
+    P.history1hBars.value,
+    P.recentComplete1hBars.value,
+  );
   if (!t1h.ok) return { ok: false, reason: `1h_${t1h.reason}` };
 
   const bars1h = t1h.tail.map(toBar);

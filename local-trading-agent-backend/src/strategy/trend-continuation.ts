@@ -12,7 +12,7 @@ import { STRATEGY_PARAMS } from './params.js';
 // higher-timeframe uptrend. Setup and geometry only; no EV (M3). Pure (D13).
 
 export const STRATEGY_NAME = 'trend_continuation';
-export const STRATEGY_VERSION = 'trend_continuation-m2-1';
+export const STRATEGY_VERSION = 'trend_continuation-m2-2';
 
 /** §5 S5 allowed regimes. Both the market and the asset must be in this set. */
 export const ALLOWED_REGIMES: ReadonlySet<Regime> = new Set<Regime>([

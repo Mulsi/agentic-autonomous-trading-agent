@@ -78,6 +78,16 @@ export interface CandleSource {
     fromMs: number,
     toMs: number,
   ): Promise<Candle[]>;
+  /**
+   * Candles quarantined as outliers, re-parsed, with fromMs <= open time <
+   * toMs, ascending. Used only for exits on a slot with no stored candle.
+   */
+  outlierCandlesBetween(
+    symbol: string,
+    interval: KlineInterval,
+    fromMs: number,
+    toMs: number,
+  ): Promise<Candle[]>;
 }
 
 export interface TradeRecord {
@@ -113,8 +123,15 @@ export type SkipReason =
 export interface BookResult {
   readonly trades: readonly TradeRecord[];
   readonly skips: Readonly<Record<SkipReason, number>>;
-  /** Bars an open position had no 15m candle for (managed on the next one). */
+  /**
+   * Bars an open position had neither a stored nor a quarantined 15m candle
+   * for (managed on the next one).
+   */
   readonly missingBarsWhileOpen: number;
+  /** Missing bars an open position was managed over from a quarantined candle. */
+  readonly quarantinedBarsWhileOpen: number;
+  /** Exit fills that came from a quarantined candle. */
+  readonly exitsFromQuarantinedBar: number;
 }
 
 export interface ReplayResult {
@@ -183,6 +200,8 @@ class Book {
   readonly trades: TradeRecord[] = [];
   readonly skips = emptySkips();
   missingBarsWhileOpen = 0;
+  quarantinedBarsWhileOpen = 0;
+  exitsFromQuarantinedBar = 0;
   /** Per symbol: at most one pending entry or one open trade (§11.1). */
   private readonly pending = new Map<string, PendingEntry | undefined>();
   private readonly open = new Map<string, OpenTrade | undefined>();
@@ -194,8 +213,12 @@ class Book {
     private readonly costs: CostModel,
   ) {}
 
-  /** The 15m bar that closed at t, or undefined when none is stored. */
-  onBar(symbol: string, bar: Candle | undefined): void {
+  /**
+   * The 15m bar that closed at t, or undefined when none is stored. A
+   * quarantined outlier candle for the same slot is used for exits only, when
+   * no stored bar exists: never for an entry fill.
+   */
+  onBar(symbol: string, bar: Candle | undefined, quarantined?: Candle): void {
     const pending = this.pending.get(symbol);
     if (pending !== undefined) {
       this.pending.set(symbol, undefined);
@@ -203,13 +226,18 @@ class Book {
     }
     const trade = this.open.get(symbol);
     if (trade === undefined) return;
-    if (bar === undefined) {
+    const exitSource = bar ?? quarantined;
+    if (exitSource === undefined) {
       this.missingBarsWhileOpen++;
       return;
     }
-    const update = updateOnBar(trade.state, exitBar(bar));
+    const update = updateOnBar(trade.state, exitBar(exitSource));
     trade.state = update.state;
     trade.fills.push(...update.fills);
+    if (bar === undefined) {
+      this.quarantinedBarsWhileOpen++;
+      this.exitsFromQuarantinedBar += update.fills.length;
+    }
     if (update.closed) this.settle(symbol, trade);
   }
 
@@ -267,6 +295,8 @@ class Book {
       trades: this.trades,
       skips: { ...this.skips },
       missingBarsWhileOpen: this.missingBarsWhileOpen,
+      quarantinedBarsWhileOpen: this.quarantinedBarsWhileOpen,
+      exitsFromQuarantinedBar: this.exitsFromQuarantinedBar,
     };
   }
 
@@ -329,6 +359,8 @@ interface Buffer {
   m15: Candle[];
   h1: Candle[];
   byOpen15m: Map<number, Candle>;
+  /** Quarantined outlier 15m candles by open time, for exits only. */
+  outliers15m: Map<number, Candle>;
 }
 
 function emptyStatusCounts(): Record<SymbolStatus, number> {
@@ -354,13 +386,23 @@ async function loadChunk(
   for (const symbol of symbols) {
     const m15 = await source.candlesBetween(symbol, '15m', fromMs, toMs);
     const h1 = await source.candlesBetween(symbol, '1h', fromMs, toMs);
+    const outliers = await source.outlierCandlesBetween(
+      symbol,
+      '15m',
+      fromMs,
+      toMs,
+    );
     const old = buffers.get(symbol);
     const keep = (c: Candle): boolean => c.openTimeMs >= keepFromMs;
     const next: Buffer = {
       m15: [...(old?.m15.filter(keep) ?? []), ...m15],
       h1: [...(old?.h1.filter(keep) ?? []), ...h1],
       byOpen15m: new Map(),
+      outliers15m: new Map(),
     };
+    for (const candle of [...(old?.outliers15m.values() ?? []), ...outliers]) {
+      if (keep(candle)) next.outliers15m.set(candle.openTimeMs, candle);
+    }
     for (const candle of next.m15)
       next.byOpen15m.set(candle.openTimeMs, candle);
     buffers.set(symbol, next);
@@ -422,9 +464,12 @@ export async function runReplay(
     // The 15m bar that closed at t: entries decided at t - 15m fill at its
     // open, and open positions are managed over it.
     for (const symbol of symbols) {
-      const bar = buffers.get(symbol)?.byOpen15m.get(t - M15);
+      const buffer = buffers.get(symbol);
+      const bar = buffer?.byOpen15m.get(t - M15);
+      const quarantined =
+        bar === undefined ? buffer?.outliers15m.get(t - M15) : undefined;
       if (bar !== undefined) lastBars.set(symbol, bar);
-      for (const name of BOOKS) books[name].onBar(symbol, bar);
+      for (const name of BOOKS) books[name].onBar(symbol, bar, quarantined);
     }
 
     if (t >= range.toMs) break;

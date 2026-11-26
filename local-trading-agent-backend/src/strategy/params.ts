@@ -100,6 +100,14 @@ export const STRATEGY_PARAMS = Object.freeze({
   // History window evaluateAt reads, so live and replay see identical input.
   history15mBars: builder(300),
   history1hBars: builder(1200),
+  /**
+   * M3.1 gap tolerance: the lookback may miss slots (quarantined outliers),
+   * but never one of the most recent bars, and at most this fraction of the
+   * span. Spec values, provisional until fit.
+   */
+  recentComplete15mBars: builder(4),
+  recentComplete1hBars: builder(2),
+  maxLookbackGapFraction: builder(0.02),
 
   // trend_continuation setup (§5 S5).
   pullbackLookback1hBars: builder(12),
