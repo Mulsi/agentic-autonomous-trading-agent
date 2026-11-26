@@ -368,7 +368,7 @@
       "gate": "pending",
       "needsHuman": true,
       "reason": "lean mode; waits for M5 merge",
-      "builder": "",
+      "builder": "ad58abbed54a5e406",
       "updatedAt": "2026-11-26T18:17:57Z"
     },
     {
@@ -382,7 +382,7 @@
       "gate": "pending",
       "needsHuman": false,
       "reason": "",
-      "builder": "",
+      "builder": "ad58abbed54a5e406",
       "updatedAt": "2026-11-26T20:00:48Z"
     }
   ],
