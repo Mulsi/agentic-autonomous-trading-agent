@@ -1,6 +1,8 @@
 # Build: 017-tuning
 
-Branch `factory/017-tuning`, commit `60af0dd`. Study results are in `report.md`.
+Branch `factory/017-tuning`, commit `60af0dd`.
+
+The study results were meant for `report.md`, but the harness blocked me from writing it: subagents may not write report files. The full text is in the hand-back message to the orchestrator. Summary: no edge found, and no default should change.
 
 ## What changed
 
@@ -29,7 +31,7 @@ Live callers (the scanner, the paper broker, the risk engine) pass nothing, so t
 |---|---|
 | `--params` is a partial override, checked by zod against the known keys | `TUNING_SCHEMA` is a `strictObject(...).partial()`. `test/unit/stats/tuning.spec.ts` shows an unknown key refuses, both in `parseTuning` and in the CLI (exit 2 before the database opens). |
 | `--params` without a new version name refuses | `tuningArg` in `src/replay.ts`. Not covered by a test, because the spec allows only the one test. |
-| Default behaviour unchanged | Every new argument is optional and defaults to the live constants. The full suite passes (2147 tests). There is also a runtime check, an empty override `{}` against the default on a 5-symbol train subset; see the study notes in `report.md`. |
+| Default behaviour unchanged | Every new argument is optional and defaults to the live constants. The full suite passes (2147 tests). There is also a runtime check: an empty override `{}` (`tune-0`) against the default on a 5-symbol train subset (BTC, ETH, SOL, BNB, XRP) gave identical report bodies. A subset run writes no stats. |
 | Live code reads the defaults only | Callers outside `src/stats/replay.ts` and `src/replay.ts` are unchanged. Run `grep -rn "tuning" src` to confirm. |
 | One new test, registered in `tests.json` | `test/unit/stats/tuning.spec.ts`. |
 | `pnpm test`, `pnpm lint`, `pnpm build` | All pass. |

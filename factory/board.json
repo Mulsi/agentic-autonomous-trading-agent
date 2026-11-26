@@ -347,15 +347,15 @@
       "id": "017-tuning",
       "title": "Tuning study for trend_continuation",
       "branch": "factory/017-tuning",
-      "stage": "build",
+      "stage": "merged",
       "round": 1,
       "maxRounds": 1,
       "rounds": [],
-      "gate": "pending",
-      "needsHuman": true,
-      "reason": "lean mode; human decides on new params",
+      "gate": "skipped (lean)",
+      "needsHuman": false,
+      "reason": "no edge found; params unchanged",
       "builder": "a65fa595dd154f70a",
-      "updatedAt": "2026-11-26T18:08:07Z"
+      "updatedAt": "2026-11-26T19:28:18Z"
     },
     {
       "id": "018-run-loop",
@@ -371,5 +371,6 @@
       "builder": "",
       "updatedAt": "2026-11-26T18:17:57Z"
     }
-  ]
+  ],
+  "updatedAt": "2026-11-26T19:28:18Z"
 }
