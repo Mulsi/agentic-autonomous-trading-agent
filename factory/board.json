@@ -255,6 +255,34 @@
       "reason": "merged at the human's request without round-1 reviews or the smoke check (lean mode)",
       "builder": "acb62cec8b8bd66b1",
       "updatedAt": "2026-11-26T14:44:35Z"
+    },
+    {
+      "id": "011-live-data",
+      "title": "M1 Live data loop",
+      "branch": "factory/011-live-data",
+      "stage": "build",
+      "round": 1,
+      "maxRounds": 1,
+      "rounds": [],
+      "gate": "pending",
+      "needsHuman": false,
+      "reason": "lean mode",
+      "builder": "aa1e08277133367c3",
+      "updatedAt": "2026-11-26T14:45:08Z"
+    },
+    {
+      "id": "012-signals",
+      "title": "M2 Features, regime, signals, gate, strategy",
+      "branch": "factory/012-signals",
+      "stage": "build",
+      "round": 1,
+      "maxRounds": 1,
+      "rounds": [],
+      "gate": "pending",
+      "needsHuman": false,
+      "reason": "lean mode",
+      "builder": "a5142260991907dab",
+      "updatedAt": "2026-11-26T14:45:08Z"
     }
   ]
 }
