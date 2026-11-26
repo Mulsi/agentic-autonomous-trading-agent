@@ -336,6 +336,20 @@
       "reason": "lean mode; safety milestone; migration needs human",
       "builder": "ab8e34ee562bd7667",
       "updatedAt": "2026-11-26T18:00:09Z"
+    },
+    {
+      "id": "017-tuning",
+      "title": "Tuning study for trend_continuation",
+      "branch": "factory/017-tuning",
+      "stage": "build",
+      "round": 1,
+      "maxRounds": 1,
+      "rounds": [],
+      "gate": "pending",
+      "needsHuman": true,
+      "reason": "lean mode; human decides on new params",
+      "builder": "",
+      "updatedAt": "2026-11-26T18:08:07Z"
     }
   ]
 }
