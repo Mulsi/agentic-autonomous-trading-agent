@@ -1,0 +1,12 @@
+{
+  "spotRest": {
+    "maxUsedWeight1m": 6000,
+    "weights": { "time": 1, "exchangeInfo": 20, "klines": 2 },
+    "backoffWithoutRetryAfterMs": 120000,
+    "closeDelayMs": 2000
+  },
+  "outlier": {
+    "window": 96,
+    "maxRangeMultiple": 10
+  }
+}
