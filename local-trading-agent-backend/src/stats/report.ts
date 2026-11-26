@@ -2,6 +2,7 @@ import type { Decimal } from '../shared/decimal.js';
 import { EV_PARAMS } from './ev.js';
 import type { BookName, ReplayResult, TradeRecord } from './replay.js';
 import { byRegime, summarize, type Summary } from './stats.js';
+import type { Tuning } from './tuning.js';
 
 // The replay report (M3), as markdown. Pure: the CLI writes the file.
 
@@ -60,6 +61,37 @@ function exitReasons(trades: readonly TradeRecord[]): string {
     .join(', ');
 }
 
+function byYear(trades: readonly TradeRecord[]): [string, TradeRecord[]][] {
+  const groups = new Map<string, TradeRecord[]>();
+  for (const trade of trades) {
+    const year = String(new Date(trade.entryTimeMs).getUTCFullYear());
+    const group = groups.get(year) ?? [];
+    group.push(trade);
+    groups.set(year, group);
+  }
+  return [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** The tuning sections: the override, filtered candidates, and per year. */
+function tuningLines(result: ReplayResult, tuning: Tuning): string[] {
+  return [
+    '',
+    '## Tuning override (replay only)',
+    '',
+    'Parameters changed from the defaults (STRATEGY_PARAMS, EXIT_PARAMS, and replay-only candidate filters):',
+    '',
+    '```json',
+    JSON.stringify(tuning.override, null, 2),
+    '```',
+    '',
+    `Candidates dropped by the tuning filters: ${String(result.tuningFiltered)}.`,
+    '',
+    '## Per entry year, d14',
+    '',
+    ...groupTable('year (UTC)', byYear(result.books.d14.trades)),
+  ];
+}
+
 const BOOK_TITLE: Record<BookName, string> = {
   d14: 'D14-filtered (signal bar closed 19:00-08:00 Europe/Ljubljana; what live trades)',
   all: 'Unfiltered (every candidate, around the clock)',
@@ -68,6 +100,7 @@ const BOOK_TITLE: Record<BookName, string> = {
 export function renderReport(
   result: ReplayResult,
   statsWritten: boolean,
+  tuning?: Tuning,
 ): string {
   const lines: string[] = [];
   const c = result.costs;
@@ -136,6 +169,8 @@ export function renderReport(
       ...groupTable('symbol', bySymbol(result.books[book].trades)),
     );
   }
+
+  if (tuning !== undefined) lines.push(...tuningLines(result, tuning));
 
   lines.push(
     '',

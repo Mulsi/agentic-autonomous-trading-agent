@@ -22,7 +22,7 @@ import {
 } from '../signals/catalogue.js';
 import { evaluateGate, type GateResult } from '../signals/gate.js';
 import { evaluateVetoes, type VetoResult } from '../signals/vetoes.js';
-import { STRATEGY_PARAMS } from './params.js';
+import { STRATEGY_PARAMS, type StrategyParams } from './params.js';
 import {
   ALLOWED_REGIMES,
   STRATEGY_NAME,
@@ -265,6 +265,16 @@ function referenceRegime(
 }
 
 /**
+ * Strategy parameters for the setup and geometry only. Live callers pass
+ * nothing and get STRATEGY_PARAMS; the replay's tuning override (job 017) is
+ * the only other source.
+ */
+export interface EvaluateOptions {
+  readonly params: StrategyParams;
+  readonly strategyVersion: string;
+}
+
+/**
  * Evaluates the universe at time t (UTC epoch ms, normally a 15M close).
  * Returns every symbol's evaluation and the trend_continuation candidates:
  * gate passed, setup present, no veto, both regimes allowed, geometry valid.
@@ -272,7 +282,10 @@ function referenceRegime(
 export function evaluateAt(
   t: number,
   candlesBySymbol: ReadonlyMap<string, SymbolCandles>,
+  options?: EvaluateOptions,
 ): EvaluationResult {
+  const params = options?.params ?? STRATEGY_PARAMS;
+  const strategyVersion = options?.strategyVersion ?? STRATEGY_VERSION;
   const symbols = [...candlesBySymbol.keys()].sort();
   const prepared = new Map<string, Prepared>();
   const problems = new Map<string, string>();
@@ -321,7 +334,7 @@ export function evaluateAt(
     });
     const gate = evaluateGate(activeSignals(signals), t);
     const vetoes = evaluateVetoes(data.h1);
-    const setup = trendContinuationSetup(data.m15, data.h1, data.h4);
+    const setup = trendContinuationSetup(data.m15, data.h1, data.h4, params);
     const base = { symbol, assetRegime: asset, signals, gate, vetoes, setup };
 
     const regimeReasons = [
@@ -367,6 +380,7 @@ export function evaluateAt(
       data.candles15m,
       data.candles1h,
       data.h1,
+      params,
     );
     if (geometry === undefined) {
       evaluations.push({
@@ -380,7 +394,7 @@ export function evaluateAt(
     evaluations.push({ ...base, status: 'candidate', reasons: [] });
     candidates.push({
       strategy: STRATEGY_NAME,
-      strategyVersion: STRATEGY_VERSION,
+      strategyVersion,
       symbol,
       asOfMs: t,
       marketRegime: market,
