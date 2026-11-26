@@ -288,15 +288,15 @@
       "id": "013-replay-stats",
       "title": "M3 Replay, exits and EV stats",
       "branch": "factory/013-replay-stats",
-      "stage": "build",
+      "stage": "merged",
       "round": 1,
       "maxRounds": 1,
       "rounds": [],
       "gate": "pending",
-      "needsHuman": true,
-      "reason": "lean mode; migration needs human",
-      "builder": "",
-      "updatedAt": "2026-11-26T14:58:09Z"
+      "needsHuman": false,
+      "reason": "migration 0005 approved by the human",
+      "builder": "a7cb860acda5afdfa",
+      "updatedAt": "2026-11-26T15:58:59Z"
     }
   ]
 }
