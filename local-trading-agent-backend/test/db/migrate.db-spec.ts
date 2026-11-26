@@ -30,12 +30,14 @@ const JOURNAL_ENTRIES = z
 /**
  * Everything outside `drizzle` after all migrations: the marker table and the
  * S1b market-data tables and the M3 stats tables (strategy_stats,
- * replay_test_runs) and the M4 risk and paper tables (two extra indexes), with what Postgres makes for each (row type, array
+ * replay_test_runs) and the M4 risk and paper tables (two extra indexes) and
+ * the M5 claude_decisions (one extra index), with what Postgres makes for each (row type, array
  * type, primary-key index, and the unique index on `assets`). Nothing else.
  */
 const MIGRATED_OBJECTS = [
   { schema: 'public', name: '_assets', kind: 'type' },
   { schema: 'public', name: '_candles', kind: 'type' },
+  { schema: 'public', name: '_claude_decisions', kind: 'type' },
   { schema: 'public', name: '_database_identity', kind: 'type' },
   { schema: 'public', name: '_fills', kind: 'type' },
   { schema: 'public', name: '_kill_switch', kind: 'type' },
@@ -58,6 +60,10 @@ const MIGRATED_OBJECTS = [
   { schema: 'public', name: 'candles', kind: 'relation r' },
   { schema: 'public', name: 'candles', kind: 'type' },
   { schema: 'public', name: 'candles_pkey', kind: 'relation i' },
+  { schema: 'public', name: 'claude_decisions', kind: 'relation r' },
+  { schema: 'public', name: 'claude_decisions', kind: 'type' },
+  { schema: 'public', name: 'claude_decisions_night', kind: 'relation i' },
+  { schema: 'public', name: 'claude_decisions_pkey', kind: 'relation i' },
   { schema: 'public', name: 'database_identity', kind: 'relation r' },
   { schema: 'public', name: 'database_identity', kind: 'type' },
   { schema: 'public', name: 'database_identity_pkey', kind: 'relation i' },

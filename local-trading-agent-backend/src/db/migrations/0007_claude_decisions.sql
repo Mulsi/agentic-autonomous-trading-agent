@@ -1,0 +1,31 @@
+CREATE TABLE "claude_decisions" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"kind" text NOT NULL,
+	"symbol" text NOT NULL,
+	"requested_at_ms" bigint NOT NULL,
+	"window_night" text,
+	"snapshot_hash" text NOT NULL,
+	"snapshot_version" text NOT NULL,
+	"schema_version" text NOT NULL,
+	"snapshot" text NOT NULL,
+	"provider" text NOT NULL,
+	"cli_version" text,
+	"model" text,
+	"effort" text,
+	"prompt_version" text,
+	"decision" text NOT NULL,
+	"exit_reason" text NOT NULL,
+	"process_started" boolean NOT NULL,
+	"output" text,
+	"input_tokens" integer,
+	"output_tokens" integer,
+	"cache_read_tokens" integer,
+	"notional_cost_usd" numeric,
+	"latency_ms" bigint,
+	"recorded_at" timestamp (3) with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "claude_decisions_kind" CHECK ("claude_decisions"."kind" in ('entry', 'reassess')),
+	CONSTRAINT "claude_decisions_decision" CHECK ("claude_decisions"."decision" in ('BUY', 'WAIT', 'REJECT', 'HOLD', 'REDUCE', 'CLOSE')),
+	CONSTRAINT "claude_decisions_window_night" CHECK ("claude_decisions"."window_night" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+);
+--> statement-breakpoint
+CREATE INDEX "claude_decisions_night" ON "claude_decisions" USING btree ("window_night");

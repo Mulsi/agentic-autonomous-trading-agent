@@ -22,3 +22,16 @@ export const SETTINGS = Symbol('SETTINGS');
   exports: [SETTINGS],
 })
 export class ConfigModule {}
+
+/**
+ * Reads only the named variables from the process environment, for a child
+ * process's allowlist (src/claude/process.ts). This file stays the one place
+ * that reads the environment; a key not named is never read.
+ */
+export function readEnvironmentKeys(
+  keys: readonly string[],
+): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = {};
+  for (const key of keys) out[key] = process.env[key];
+  return out;
+}

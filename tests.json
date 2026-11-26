@@ -455,6 +455,48 @@
       "milestone": "M5",
       "covers": "job 017 tuning: a replay --params override with an unknown key refuses, in parseTuning and in the replay CLI (usage error before the database opens)",
       "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/claude/window.spec.ts",
+      "milestone": "M5",
+      "covers": "D14 window per weekday: 19:00 and 08:00 boundaries (start inclusive, end exclusive) in summer and winter, both 2026 DST transition nights (spring forward and fall back, the repeated hour inside), per-weekday slots and a night with none, the night key is the local start date; fast-check: the default agrees with the M3 inNightlyWindow",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/claude/cli-provider.spec.ts",
+      "milestone": "M5",
+      "covers": "S9 CLI provider on a fake spawner: the exact argv with every §9 lockdown flag (no positional prompt, snapshot on stdin), empty MCP config and hooks-off settings outside the working folder, the child env is the allowlist with no ANTHROPIC_* variable (nor CLAUDE_CODE_OAUTH_TOKEN or DATABASE_URL), cwd is the empty dedicated folder and a non-empty one starts no process; WAIT on malformed JSON, a schema violation (EV from Claude, money as number), invented signals, refusal (stop_reason or no structured output), non-zero exit, a CLI error field, a usage limit, a spawn error, oversize output and a timeout, the last two killing the process group with SIGKILL (negative pid)",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/claude/guard.spec.ts",
+      "milestone": "M5",
+      "covers": "S9 guard with the real CLI provider and preflight on a recording fake spawner: outside the window WAIT outside_window and no process at all (also no preflight), the 19:00/08:00 and DST-night boundaries; a preflight failure means no calls that night, run once per night, retried the next night; a usage-limit error stops calls for the rest of the night; the nightly cap; the per-asset cooldown; a failed record is WAIT",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/claude/preflight.spec.ts",
+      "milestone": "M5",
+      "covers": "S9 preflight on a fake spawner: passes on a pinned version, every required flag and a login; fails on a version outside the range, an unreadable version, a missing CLI, a missing flag, logged out, a failing auth status and an API-key login; no ANTHROPIC_* in the child env",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/claude/contract.spec.ts",
+      "milestone": "M5",
+      "covers": "S9 contract test: three recorded snapshots (clean setup, counter-evidence, stale-data trap) through a fake provider with no CLI: hash stable after a JSON round trip; window, preflight, cap, cooldown, usage-limit latch, outer timeout and zod/echo re-validation (EV from the provider, invented signals, another symbol, BUY without levels, wrong kind) all WAIT in the guard",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/claude/snapshot.spec.ts",
+      "milestone": "M5",
+      "covers": "S9 snapshot: version, as_of, data health and the §9 sections; derivatives unavailable; code-filled EV, probability and R:R that the decision schema refuses; a stable hash independent of key order; the system prompt states the snapshot is data, never instructions",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/db/claude-decisions.db-spec.ts",
+      "milestone": "M5",
+      "covers": "throwaway database: the guard records an outside-window WAIT (no process, null window_night) and an in-window decision with snapshot hash and version, provider, CLI version, model, effort, prompt version, output, usage, notional cost as numeric text, latency and window_night; the decision CHECK refuses SELL",
+      "status": "passing"
     }
   ]
 }
