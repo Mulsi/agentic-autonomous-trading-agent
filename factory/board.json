@@ -327,7 +327,7 @@
       "id": "016-claude-decisions",
       "title": "M5 Claude decisions",
       "branch": "factory/016-claude-decisions",
-      "stage": "needs-human",
+      "stage": "merged",
       "round": 1,
       "maxRounds": 2,
       "rounds": [
@@ -338,10 +338,10 @@
         }
       ],
       "gate": "pending",
-      "needsHuman": true,
-      "reason": "migration 0007, protected config.module.ts change, provisional values",
+      "needsHuman": false,
+      "reason": "",
       "builder": "ab8e34ee562bd7667",
-      "updatedAt": "2026-11-26T18:18:59Z"
+      "updatedAt": "2026-11-26T20:00:48Z"
     },
     {
       "id": "017-tuning",
@@ -370,7 +370,21 @@
       "reason": "lean mode; waits for M5 merge",
       "builder": "",
       "updatedAt": "2026-11-26T18:17:57Z"
+    },
+    {
+      "id": "018-run-loop",
+      "title": "M6 Run loop and trader CLI",
+      "branch": "factory/018-run-loop",
+      "stage": "build",
+      "round": 1,
+      "maxRounds": 1,
+      "rounds": [],
+      "gate": "pending",
+      "needsHuman": false,
+      "reason": "",
+      "builder": "",
+      "updatedAt": "2026-11-26T20:00:48Z"
     }
   ],
-  "updatedAt": "2026-11-26T19:28:18Z"
+  "updatedAt": "2026-11-26T20:00:48Z"
 }
