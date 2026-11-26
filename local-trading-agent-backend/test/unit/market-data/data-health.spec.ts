@@ -1,3 +1,6 @@
+import type { DatabaseIdentity } from '../../../src/db/identity.js';
+import { createSpotRest } from '../../../src/market-data/binance-spot.js';
+import type { WriteResult } from '../../../src/market-data/bulk-loader.js';
 import { trailingFlatRun } from '../../../src/market-data/data-health.js';
 import {
   normalizeKlineRow,
@@ -9,9 +12,17 @@ import {
   msRow,
 } from '../../fixtures/market-data/klines.js';
 import {
+  pollOnce,
+  type PollStore,
+  type RestPage,
+} from '../../../src/market-data/poller.js';
+import {
   adapter,
+  dayRestRows,
+  FakeClocks,
   FakeRest,
   flatRows,
+  TEST_OPTIONS,
 } from '../../fixtures/market-data/rest.js';
 import { listAppFiles, readAppFile } from '../../fixtures/repo.js';
 
@@ -134,5 +145,140 @@ describe('no flat-run threshold in src/ (criterion 22)', () => {
       'src/market-data/data-health.ts',
       'src/rest-smoke.ts',
     ]);
+  });
+});
+
+// M1 safety: bars count as closed by exchange time only, and UNKNOWN, stale
+// or missing data blocks entries. No network: the fake REST layer serves the
+// committed 2026-10-01 day.
+
+const DAY_START = Date.UTC(2026, 9, 1);
+const OUTLIER = { window: 4, maxRangeMultiple: 1000 };
+const VERIFIED: DatabaseIdentity = { status: 'VERIFIED', marker: 'm' };
+
+class MemoryStore implements PollStore {
+  readonly pages: RestPage[] = [];
+  constructor(public stored: Candle[]) {}
+
+  recentCandles(_s: string, _i: string, limit: number): Promise<Candle[]> {
+    return Promise.resolve(this.stored.slice(-limit));
+  }
+
+  storeRest(page: RestPage): Promise<WriteResult> {
+    this.pages.push(page);
+    this.stored.push(...page.candles.map(({ candle }) => candle));
+    return Promise.resolve({
+      inserted: page.candles.length,
+      alreadyStored: 0,
+      storedConflicts: 0,
+    });
+  }
+}
+
+function setup(serverTimeMs: number, wallMs: number, identity = VERIFIED) {
+  const rows = dayRestRows();
+  const http = new FakeRest();
+  http.series = rows;
+  http.serverTimeMs = serverTimeMs;
+  const clocks = new FakeClocks();
+  clocks.wall = wallMs;
+  const store = new MemoryStore(rows.slice(0, 5).map((row) => candle(row)));
+  const rest = createSpotRest(
+    { http, monotonicMs: clocks.monotonicMs, wallClockMs: clocks.wallClockMs },
+    TEST_OPTIONS,
+  );
+  const poll = () =>
+    pollOnce(
+      { symbols: ['BTCUSDT'], intervals: ['15m'], outlier: OUTLIER },
+      { rest, store, identity, wallClockMs: clocks.wallClockMs },
+    );
+  return { http, store, poll, rows };
+}
+
+/** Exchange time a few seconds into bar 40, so bars 0 to 39 have closed. */
+const SERVER_MS = DAY_START + 40 * STEP + 5_000;
+
+describe('pollOnce (M1)', () => {
+  it('stores only bars closed by exchange time, even with the wall clock far ahead', async () => {
+    const { store, poll } = setup(SERVER_MS, DAY_START + 3 * 24 * 3600_000);
+
+    const summary = await poll();
+
+    const times = store.stored.map((bar) => bar.openTimeMs);
+    expect(times[0]).toBe(DAY_START);
+    expect(times.at(-1)).toBe(DAY_START + 39 * STEP);
+    expect(store.stored.every((bar) => bar.closeTimeMs < SERVER_MS)).toBe(true);
+    expect(summary.symbols[0]).toMatchObject({
+      symbol: 'BTCUSDT',
+      health: 'OK',
+      blocksEntries: false,
+    });
+    expect(summary.symbols[0]?.intervals[0]).toMatchObject({
+      fromMs: DAY_START + 5 * STEP,
+      accepted: 35,
+      missingSlots: 0,
+      unjudged: 0,
+      ageMs: 4_000,
+    });
+  });
+
+  it('is STALE and blocks entries when the newest closed bar was not fetched', async () => {
+    // The wall clock lags the exchange, so the request stops at bar 20.
+    const { store, poll } = setup(SERVER_MS, DAY_START + 20 * STEP + 1);
+
+    const summary = await poll();
+
+    expect(store.stored.at(-1)?.openTimeMs).toBe(DAY_START + 20 * STEP);
+    expect(summary.symbols[0]).toMatchObject({
+      health: 'STALE',
+      blocksEntries: true,
+    });
+  });
+
+  it('is UNKNOWN and blocks entries on a missing closed bar', async () => {
+    const { http, poll, rows } = setup(SERVER_MS, SERVER_MS);
+    http.series = rows.filter((_, index) => index !== 30);
+
+    const summary = await poll();
+
+    expect(summary.symbols[0]).toMatchObject({
+      health: 'UNKNOWN',
+      blocksEntries: true,
+    });
+    expect(summary.symbols[0]?.intervals[0]?.causes).toContain('missing_bars');
+  });
+
+  it('carries an adapter UNKNOWN without retrying or storing', async () => {
+    const { http, store, poll } = setup(SERVER_MS, SERVER_MS);
+    http.queue('time', { status: 429, headers: { 'Retry-After': '30' } });
+
+    const summary = await poll();
+
+    expect(http.endpoints()).toEqual(['time']);
+    expect(store.pages).toEqual([]);
+    expect(summary.symbols[0]).toMatchObject({
+      health: 'UNKNOWN',
+      blocksEntries: true,
+    });
+    expect(summary.symbols[0]?.intervals[0]).toMatchObject({
+      causes: ['rest_unknown'],
+      rest: { reason: 'rate_limited', httpStatus: 429 },
+    });
+  });
+
+  it('fetches and writes nothing without a VERIFIED identity', async () => {
+    const { http, store, poll } = setup(SERVER_MS, SERVER_MS, {
+      status: 'UNKNOWN',
+      reason: 'mismatch',
+    });
+
+    const summary = await poll();
+
+    expect(http.requests).toEqual([]);
+    expect(store.pages).toEqual([]);
+    expect(summary.symbols[0]).toMatchObject({
+      health: 'UNKNOWN',
+      blocksEntries: true,
+    });
   });
 });
