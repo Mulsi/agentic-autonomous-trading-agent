@@ -29,7 +29,8 @@ const JOURNAL_ENTRIES = z
 
 /**
  * Everything outside `drizzle` after all migrations: the marker table and the
- * S1b market-data tables, with what Postgres makes for each (row type, array
+ * S1b market-data tables and the M3 stats tables (strategy_stats,
+ * replay_test_runs), with what Postgres makes for each (row type, array
  * type, primary-key index, and the unique index on `assets`). Nothing else.
  */
 const MIGRATED_OBJECTS = [
@@ -37,6 +38,8 @@ const MIGRATED_OBJECTS = [
   { schema: 'public', name: '_candles', kind: 'type' },
   { schema: 'public', name: '_database_identity', kind: 'type' },
   { schema: 'public', name: '_market_data_quarantine', kind: 'type' },
+  { schema: 'public', name: '_replay_test_runs', kind: 'type' },
+  { schema: 'public', name: '_strategy_stats', kind: 'type' },
   { schema: 'public', name: 'assets', kind: 'relation r' },
   { schema: 'public', name: 'assets', kind: 'type' },
   {
@@ -54,6 +57,12 @@ const MIGRATED_OBJECTS = [
   { schema: 'public', name: 'market_data_quarantine', kind: 'relation r' },
   { schema: 'public', name: 'market_data_quarantine', kind: 'type' },
   { schema: 'public', name: 'market_data_quarantine_pkey', kind: 'relation i' },
+  { schema: 'public', name: 'replay_test_runs', kind: 'relation r' },
+  { schema: 'public', name: 'replay_test_runs', kind: 'type' },
+  { schema: 'public', name: 'replay_test_runs_pkey', kind: 'relation i' },
+  { schema: 'public', name: 'strategy_stats', kind: 'relation r' },
+  { schema: 'public', name: 'strategy_stats', kind: 'type' },
+  { schema: 'public', name: 'strategy_stats_pkey', kind: 'relation i' },
 ];
 
 let admin: Client;

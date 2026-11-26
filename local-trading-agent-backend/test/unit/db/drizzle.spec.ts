@@ -89,8 +89,8 @@ describe('src/db/schema.ts', () => {
   });
 
   // S1b: the marker table plus the three market-data tables, exactly.
-  it('declares exactly four tables: the identity marker and the S1b market data', () => {
-    expect(schema.match(/\bpgTable\(/g)).toHaveLength(4);
+  it('declares exactly six tables: the identity marker, the S1b market data and the M3 stats', () => {
+    expect(schema.match(/\bpgTable\(/g)).toHaveLength(6);
     expect(
       [...schema.matchAll(/pgTable\(\s*'(\w+)'/g)].map((match) => match[1]),
     ).toEqual([
@@ -98,12 +98,16 @@ describe('src/db/schema.ts', () => {
       'assets',
       'candles',
       'market_data_quarantine',
+      'strategy_stats',
+      'replay_test_runs',
     ]);
     expect(Object.keys(schemaModule)).toEqual([
       'databaseIdentity',
       'assets',
       'candles',
       'marketDataQuarantine',
+      'strategyStats',
+      'replayTestRuns',
     ]);
   });
 
@@ -200,14 +204,16 @@ describe('src/db/migrations', () => {
   });
 
   // S1b: the exact list, the marker table first.
-  it('creates only the marker table and the S1b market-data tables', () => {
+  it('creates only the marker table, the S1b market-data tables and the M3 stats tables', () => {
     expect(across(/\bCREATE\s+TABLE\s+"?(\w+)"?/gi)).toEqual([
       ['0001_database_identity.sql', 'database_identity'],
       ['0004_market_data.sql', 'assets'],
       ['0004_market_data.sql', 'candles'],
       ['0004_market_data.sql', 'market_data_quarantine'],
+      ['0005_replay_stats.sql', 'replay_test_runs'],
+      ['0005_replay_stats.sql', 'strategy_stats'],
     ]);
-    expect(allSql.match(/\bCREATE\s+TABLE\b/gi)).toHaveLength(4);
+    expect(allSql.match(/\bCREATE\s+TABLE\b/gi)).toHaveLength(6);
   });
 
   it('names only research_reader in CREATE ROLE and ALTER ROLE', () => {
@@ -402,27 +408,50 @@ describe('the app never writes the marker (S0e)', () => {
     expect(offenders).toEqual([]);
   });
 
-  // S1b: the candle store is the one writer, and only for .insert(.
+  // S1b: the candle store is the one market-data writer, and only for
+  // .insert(. M3: the stats store inserts into, and replaces rows of, its
+  // own two tables only.
   const CANDLE_STORE = 'src/market-data/candle-store.ts';
+  const STATS_STORE = 'src/stats/stats-store.ts';
 
-  it('no non-spec source outside the migrations but candle-store.ts contains .insert(', () => {
+  it('no non-spec source outside the migrations but candle-store.ts and stats-store.ts contains .insert(', () => {
     const offenders = sources
       .filter(({ text }) => text.includes('.insert('))
-      .map(({ path }) => path);
+      .map(({ path }) => path)
+      .sort();
 
-    expect(offenders).toEqual([CANDLE_STORE]);
+    expect(offenders).toEqual([CANDLE_STORE, STATS_STORE]);
   });
 
-  it.each(['.update(', '.delete('])(
-    'no non-spec source outside the migrations contains %s',
-    (needle) => {
-      const offenders = sources
-        .filter(({ text }) => text.includes(needle))
-        .map(({ path }) => path);
+  it('no non-spec source outside the migrations contains .update(', () => {
+    const offenders = sources
+      .filter(({ text }) => text.includes('.update('))
+      .map(({ path }) => path);
 
-      expect(offenders).toEqual([]);
-    },
-  );
+    expect(offenders).toEqual([]);
+  });
+
+  it('no non-spec source outside the migrations but stats-store.ts contains .delete(', () => {
+    const offenders = sources
+      .filter(({ text }) => text.includes('.delete('))
+      .map(({ path }) => path);
+
+    expect(offenders).toEqual([STATS_STORE]);
+  });
+
+  it('stats-store.ts writes only strategy_stats and replay_test_runs', () => {
+    const store = readAppFile(STATS_STORE);
+    const targets = [...store.matchAll(/\.(?:insert|delete)\((\w+)\)/g)].map(
+      (match) => match[1],
+    );
+
+    expect(targets.length).toBeGreaterThan(0);
+    expect(new Set(targets)).toEqual(
+      new Set(['strategyStats', 'replayTestRuns']),
+    );
+    expect(store).not.toContain('databaseIdentity');
+    expect(store).not.toContain('database_identity');
+  });
 
   it('candle-store.ts never names the identity marker table', () => {
     const store = readAppFile(CANDLE_STORE);

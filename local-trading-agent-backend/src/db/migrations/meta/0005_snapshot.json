@@ -1,0 +1,545 @@
+{
+  "id": "60d936ea-3d1b-4d3a-bf8b-274969c8e20a",
+  "prevId": "81fda6f6-535b-4e34-8a94-6ca8fe934742",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.assets": {
+      "name": "assets",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "exchange": {
+          "name": "exchange",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "market_type": {
+          "name": "market_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_asset": {
+          "name": "base_asset",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quote_asset": {
+          "name": "quote_asset",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "assets_exchange_market_type_symbol": {
+          "name": "assets_exchange_market_type_symbol",
+          "nullsNotDistinct": false,
+          "columns": [
+            "exchange",
+            "market_type",
+            "symbol"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.candles": {
+      "name": "candles",
+      "schema": "",
+      "columns": {
+        "asset_id": {
+          "name": "asset_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timeframe": {
+          "name": "timeframe",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "open_time_ms": {
+          "name": "open_time_ms",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "close_time_ms": {
+          "name": "close_time_ms",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "open": {
+          "name": "open",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "high": {
+          "name": "high",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "low": {
+          "name": "low",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "close": {
+          "name": "close",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "volume": {
+          "name": "volume",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quote_volume": {
+          "name": "quote_volume",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "taker_buy_base_volume": {
+          "name": "taker_buy_base_volume",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "taker_buy_quote_volume": {
+          "name": "taker_buy_quote_volume",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trade_count": {
+          "name": "trade_count",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_closed": {
+          "name": "is_closed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outlier_checked": {
+          "name": "outlier_checked",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ingested_at": {
+          "name": "ingested_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "candles_asset_id_assets_id_fk": {
+          "name": "candles_asset_id_assets_id_fk",
+          "tableFrom": "candles",
+          "tableTo": "assets",
+          "columnsFrom": [
+            "asset_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "candles_pkey": {
+          "name": "candles_pkey",
+          "columns": [
+            "asset_id",
+            "timeframe",
+            "open_time_ms"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "candles_timeframe": {
+          "name": "candles_timeframe",
+          "value": "\"candles\".\"timeframe\" in ('15m', '1h', '4h', '1d')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.database_identity": {
+      "name": "database_identity",
+      "schema": "",
+      "columns": {
+        "singleton": {
+          "name": "singleton",
+          "type": "boolean",
+          "primaryKey": true,
+          "notNull": true,
+          "default": true
+        },
+        "marker": {
+          "name": "marker",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "database_identity_singleton": {
+          "name": "database_identity_singleton",
+          "value": "\"database_identity\".\"singleton\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.market_data_quarantine": {
+      "name": "market_data_quarantine",
+      "schema": "",
+      "columns": {
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_file": {
+          "name": "source_file",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "row_index": {
+          "name": "row_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timeframe": {
+          "name": "timeframe",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "open_time_ms": {
+          "name": "open_time_ms",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "raw": {
+          "name": "raw",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quarantined_at": {
+          "name": "quarantined_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "market_data_quarantine_pkey": {
+          "name": "market_data_quarantine_pkey",
+          "columns": [
+            "source_file",
+            "row_index",
+            "reason"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "market_data_quarantine_reason": {
+          "name": "market_data_quarantine_reason",
+          "value": "\"market_data_quarantine\".\"reason\" in ('malformed_row', 'bad_timestamp', 'timestamp_unit_mismatch', 'misaligned_open_time', 'bad_close_time', 'bad_number', 'non_positive_price', 'ohlc_inconsistent', 'volume_inconsistent', 'future_bar', 'outside_range', 'duplicate_conflict', 'outlier', 'stored_conflict')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.replay_test_runs": {
+      "name": "replay_test_runs",
+      "schema": "",
+      "columns": {
+        "strategy_version": {
+          "name": "strategy_version",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ran_at": {
+          "name": "ran_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.strategy_stats": {
+      "name": "strategy_stats",
+      "schema": "",
+      "columns": {
+        "strategy_version": {
+          "name": "strategy_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "split": {
+          "name": "split",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "window_filter": {
+          "name": "window_filter",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "market_regime": {
+          "name": "market_regime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "asset_regime": {
+          "name": "asset_regime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "n": {
+          "name": "n",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wins": {
+          "name": "wins",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "win_rate": {
+          "name": "win_rate",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "avg_win_r": {
+          "name": "avg_win_r",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "avg_loss_r": {
+          "name": "avg_loss_r",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expectancy_r": {
+          "name": "expectancy_r",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expectancy_gross_r": {
+          "name": "expectancy_gross_r",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total_r": {
+          "name": "total_r",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_model_version": {
+          "name": "cost_model_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slippage_bps": {
+          "name": "slippage_bps",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "taker_fee_bps": {
+          "name": "taker_fee_bps",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "half_spread_bps": {
+          "name": "half_spread_bps",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data_from_ms": {
+          "name": "data_from_ms",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data_to_ms": {
+          "name": "data_to_ms",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provisional": {
+          "name": "provisional",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "computed_at": {
+          "name": "computed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "strategy_stats_pkey": {
+          "name": "strategy_stats_pkey",
+          "columns": [
+            "strategy_version",
+            "split",
+            "window_filter",
+            "market_regime",
+            "asset_regime"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "strategy_stats_split": {
+          "name": "strategy_stats_split",
+          "value": "\"strategy_stats\".\"split\" in ('train', 'validation', 'test')"
+        },
+        "strategy_stats_window_filter": {
+          "name": "strategy_stats_window_filter",
+          "value": "\"strategy_stats\".\"window_filter\" in ('all', 'd14')"
+        },
+        "strategy_stats_provisional": {
+          "name": "strategy_stats_provisional",
+          "value": "\"strategy_stats\".\"provisional\""
+        },
+        "strategy_stats_n": {
+          "name": "strategy_stats_n",
+          "value": "\"strategy_stats\".\"n\" >= 0 and \"strategy_stats\".\"wins\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

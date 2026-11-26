@@ -36,6 +36,13 @@
       "when": 1795450335192,
       "tag": "0004_market_data",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795705415940,
+      "tag": "0005_replay_stats",
+      "breakpoints": true
     }
   ]
 }

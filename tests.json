@@ -51,7 +51,7 @@
     {
       "file": "local-trading-agent-backend/test/db/migrate.db-spec.ts",
       "milestone": "S0",
-      "covers": "pnpm db:migrate on a throwaway database: one migration row per journal entry, nothing outside drizzle but the marker table with its row and array types and primary-key index, idempotent, cleanup on failure, non-zero exits without leaking the password; S1b: the inventory after all migrations is exactly the marker and market-data tables with their row and array types, primary-key indexes and the assets unique index",
+      "covers": "pnpm db:migrate on a throwaway database: one migration row per journal entry, nothing outside drizzle but the marker table with its row and array types and primary-key index, idempotent, cleanup on failure, non-zero exits without leaking the password; S1b: the inventory after all migrations is exactly the marker and market-data tables with their row and array types, primary-key indexes and the assets unique index; M3: the inventory also holds strategy_stats and replay_test_runs with their row and array types and primary-key indexes",
       "status": "passing"
     },
     {
@@ -153,7 +153,7 @@
     {
       "file": "local-trading-agent-backend/test/unit/db/drizzle.spec.ts",
       "milestone": "S0",
-      "covers": "drizzle dependencies and config; schema.ts declares only the marker table; migrations: journal matches the .sql files with snapshots, 0000_init unchanged, only the marker table is created, roles and grants name only research_reader, inserts only into the marker table, nothing dropped, truncated, deleted or updated; db scripts; only src/db/client.ts connects, no setTypeParser; the app never writes the marker; S1b: schema.ts declares exactly database_identity, assets, candles and market_data_quarantine; the migrations create exactly those four tables (0001 and 0004); the DELETE/UPDATE ban strips only ON DELETE/UPDATE NO ACTION, and ON DELETE CASCADE, SET NULL and a bare DELETE FROM still fail it; .insert( only in src/market-data/candle-store.ts, which never names the marker table",
+      "covers": "drizzle dependencies and config; schema.ts declares only the marker table; migrations: journal matches the .sql files with snapshots, 0000_init unchanged, only the marker table is created, roles and grants name only research_reader, inserts only into the marker table, nothing dropped, truncated, deleted or updated; db scripts; only src/db/client.ts connects, no setTypeParser; the app never writes the marker; S1b: schema.ts declares exactly database_identity, assets, candles and market_data_quarantine; the migrations create exactly those four tables (0001 and 0004); the DELETE/UPDATE ban strips only ON DELETE/UPDATE NO ACTION, and ON DELETE CASCADE, SET NULL and a bare DELETE FROM still fail it; .insert( only in src/market-data/candle-store.ts, which never names the marker table; M3: six tables including strategy_stats and replay_test_runs from 0005; only candle-store.ts and stats-store.ts insert, only stats-store.ts deletes, and stats-store.ts writes only its two tables",
       "status": "passing"
     },
     {
@@ -195,7 +195,7 @@
     {
       "file": "local-trading-agent-backend/test/unit/db/schema-scan.spec.ts",
       "milestone": "S0",
-      "covers": "column conventions: the real schema passes the metadata and source scans; fixture tables with real, doublePrecision, numeric in number or bigint mode, number-mode bigint outside *_ms, timestamp without time zone and customType each fail naming table and column; string numeric, timestamptz and bigint *_ms pass; S0f: the metadata layer is an allow-list, so json, jsonb, number-mode bigserial, integer types on *_ms, real, numeric, integer, timestamptz and nested arrays each fail with one violation (and in the source layer), date, interval and point fail naming their columnType, a stubbed unknown columnType fails closed, every named type exists in the installed drizzle-orm; integers, bigint-mode int8, text-like, enum and their arrays pass; a server-filled timestamptz needs precision 0 to 3 (defaultNow, precision 6 and sql`now()` fail; precision 3 and 0, no default and $defaultFn pass); the one exemption is pinned, the real schema fails without it, and a stale exemption is a violation; S1b: the real schema scans exactly database_identity, assets, candles and market_data_quarantine and passes with the unchanged single exemption",
+      "covers": "column conventions: the real schema passes the metadata and source scans; fixture tables with real, doublePrecision, numeric in number or bigint mode, number-mode bigint outside *_ms, timestamp without time zone and customType each fail naming table and column; string numeric, timestamptz and bigint *_ms pass; S0f: the metadata layer is an allow-list, so json, jsonb, number-mode bigserial, integer types on *_ms, real, numeric, integer, timestamptz and nested arrays each fail with one violation (and in the source layer), date, interval and point fail naming their columnType, a stubbed unknown columnType fails closed, every named type exists in the installed drizzle-orm; integers, bigint-mode int8, text-like, enum and their arrays pass; a server-filled timestamptz needs precision 0 to 3 (defaultNow, precision 6 and sql`now()` fail; precision 3 and 0, no default and $defaultFn pass); the one exemption is pinned, the real schema fails without it, and a stale exemption is a violation; S1b: the real schema scans exactly database_identity, assets, candles and market_data_quarantine and passes with the unchanged single exemption; M3: the exact table list includes strategy_stats and replay_test_runs",
       "status": "passing"
     },
     {
@@ -394,6 +394,30 @@
       "file": "local-trading-agent-backend/test/unit/signals/evaluate.spec.ts",
       "milestone": "M2",
       "covers": "evaluateAt on a synthetic universe: deterministic, invariant to candles after t, stale symbol is data_unknown, missing BTC gives UNKNOWN regime and no candidates, derivatives never counted; M2 modules import only pure code (D13)",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/positions/exits.spec.ts",
+      "milestone": "M3",
+      "covers": "exits.ts over 15m bars: stop first when one bar touches stop and target (before and after TP1); a gap through the stop fills at the open; TP1 partial with breakeven and trail from the next bar; TP2; both targets in one bar; trail ratchets and exits; time stop at the 96th bar's close; settleTrade gross and net R",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/stats/ev.spec.ts",
+      "milestone": "M3",
+      "covers": "evFor: UNKNOWN (thin_bucket) below stats_min_samples 30, KNOWN at 30 net of the geometry's round-trip costs; only the D14-filtered train bucket of the version counts; UNKNOWN regime and cost-model mismatch are UNKNOWN",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/stats/replay.spec.ts",
+      "milestone": "M3",
+      "covers": "replay on a synthetic universe: every entry fills at the open of the bar that opens at the signal close; a gap on that bar moves the fill to the new open and leaves the signal unchanged (no look-ahead); trades record the D14 flag and the d14 book trades only in-window signals; the D14 window in Europe/Ljubljana is DST-correct at 19:00 and 08:00",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/db/replay-stats.db-spec.ts",
+      "milestone": "M3",
+      "covers": "throwaway database: claimTestRun records a strategy version once; a second `replay --split test` run refuses with exit 1 and writes no report; replaceStats replaces a version and split and strategy_stats round-trips exact numeric strings, null avg_loss_r and provisional true; DrizzleCandleSink.candlesBetween returns one symbol and interval with fromMs <= open time < toMs, ascending, money as exact Decimal",
       "status": "passing"
     }
   ]

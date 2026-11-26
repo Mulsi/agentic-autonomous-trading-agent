@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { assets, candles, marketDataQuarantine } from '../db/schema.js';
 import { Decimal } from '../shared/decimal.js';
@@ -63,6 +63,29 @@ export function sameMarketFields(
     new Decimal(row.takerBuyQuoteVolume).eq(candle.takerBuyQuoteVolume) &&
     new Decimal(row.tradeCount.toString()).eq(candle.tradeCount)
   );
+}
+
+/** A stored row as a Candle: money back to Decimal from its exact string. */
+function candleFromRow(
+  symbol: string,
+  interval: KlineInterval,
+  row: StoredCandleRow,
+): Candle {
+  return {
+    symbol,
+    interval,
+    openTimeMs: row.openTimeMs,
+    closeTimeMs: row.closeTimeMs,
+    open: new Decimal(row.open),
+    high: new Decimal(row.high),
+    low: new Decimal(row.low),
+    close: new Decimal(row.close),
+    volume: new Decimal(row.volume),
+    quoteVolume: new Decimal(row.quoteVolume),
+    takerBuyBaseVolume: new Decimal(row.takerBuyBaseVolume),
+    takerBuyQuoteVolume: new Decimal(row.takerBuyQuoteVolume),
+    tradeCount: Number(row.tradeCount),
+  };
 }
 
 /** Where a batch of rows comes from, for the rows the store writes. */
@@ -145,21 +168,37 @@ export class DrizzleCandleSink implements CandleSink, PollStore {
       )
       .orderBy(desc(candles.openTimeMs))
       .limit(limit);
-    return rows.reverse().map(({ candle: row }) => ({
-      symbol,
-      interval,
-      openTimeMs: row.openTimeMs,
-      closeTimeMs: row.closeTimeMs,
-      open: new Decimal(row.open),
-      high: new Decimal(row.high),
-      low: new Decimal(row.low),
-      close: new Decimal(row.close),
-      volume: new Decimal(row.volume),
-      quoteVolume: new Decimal(row.quoteVolume),
-      takerBuyBaseVolume: new Decimal(row.takerBuyBaseVolume),
-      takerBuyQuoteVolume: new Decimal(row.takerBuyQuoteVolume),
-      tradeCount: Number(row.tradeCount),
-    }));
+    return rows
+      .reverse()
+      .map(({ candle: row }) => candleFromRow(symbol, interval, row));
+  }
+
+  /**
+   * Stored candles with `fromMs <= open_time_ms < toMs`, ascending by open
+   * time. Read-only (M3 replay).
+   */
+  async candlesBetween(
+    symbol: string,
+    interval: KlineInterval,
+    fromMs: number,
+    toMs: number,
+  ): Promise<Candle[]> {
+    const rows = await this.db
+      .select({ candle: candles })
+      .from(candles)
+      .innerJoin(assets, eq(candles.assetId, assets.id))
+      .where(
+        and(
+          eq(assets.exchange, EXCHANGE),
+          eq(assets.marketType, MARKET_TYPE),
+          eq(assets.symbol, symbol),
+          eq(candles.timeframe, interval),
+          gte(candles.openTimeMs, fromMs),
+          lt(candles.openTimeMs, toMs),
+        ),
+      )
+      .orderBy(asc(candles.openTimeMs));
+    return rows.map(({ candle: row }) => candleFromRow(symbol, interval, row));
   }
 
   private storeRows(
