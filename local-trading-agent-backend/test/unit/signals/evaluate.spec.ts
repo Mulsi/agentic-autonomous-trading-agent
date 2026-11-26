@@ -129,6 +129,30 @@ describe('evaluateAt', () => {
     expect(result.candidates.map((c) => c.symbol)).not.toContain('ADAUSDT');
   });
 
+  it('M3.1 gap tolerance: one missing slot deep in the lookback still evaluates; one in the last 4x15m is data_unknown', () => {
+    const data = upTo(DATA, T);
+    const ada = data.get('ADAUSDT') as SymbolCandles;
+    const m15 = ada['15m'];
+    const deep = m15.length - 150;
+    data.set('ADAUSDT', {
+      ...ada,
+      '15m': m15.filter((_, i) => i !== deep),
+    });
+    const tolerant = evaluateAt(T, data).symbols.find(
+      (s) => s.symbol === 'ADAUSDT',
+    );
+    expect(tolerant?.status).not.toBe('data_unknown');
+    expect(tolerant?.signals).toBeDefined();
+
+    data.set('ADAUSDT', {
+      ...ada,
+      '15m': m15.filter((_, i) => i !== m15.length - 3),
+    });
+    expect(
+      evaluateAt(T, data).symbols.find((s) => s.symbol === 'ADAUSDT'),
+    ).toMatchObject({ status: 'data_unknown', reasons: ['15m_recent_gap'] });
+  });
+
   it('without BTC the market regime is UNKNOWN and nothing is a candidate', () => {
     const data = upTo(DATA, T);
     data.delete('BTCUSDT');

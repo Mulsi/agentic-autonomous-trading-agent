@@ -14,6 +14,7 @@ import {
 } from './bulk-loader.js';
 import type { Candle, KlineInterval } from './normalizer.js';
 import type { PollStore, RestPage } from './poller.js';
+import { parseQuarantinedKline } from './quarantined-kline.js';
 import type { KlineBatch } from './validator.js';
 
 // The one place under src/ that writes market data (S1b). Writes go only
@@ -199,6 +200,48 @@ export class DrizzleCandleSink implements CandleSink, PollStore {
       )
       .orderBy(asc(candles.openTimeMs));
     return rows.map(({ candle: row }) => candleFromRow(symbol, interval, row));
+  }
+
+  /**
+   * Candles quarantined as `outlier` with `fromMs <= open_time_ms < toMs`,
+   * re-parsed from their raw line, one per open time (the earliest
+   * quarantined that parses), ascending. Read-only (M3.1 replay exits).
+   */
+  async outlierCandlesBetween(
+    symbol: string,
+    interval: KlineInterval,
+    fromMs: number,
+    toMs: number,
+  ): Promise<Candle[]> {
+    const rows = await this.db
+      .select({
+        openTimeMs: marketDataQuarantine.openTimeMs,
+        raw: marketDataQuarantine.raw,
+      })
+      .from(marketDataQuarantine)
+      .where(
+        and(
+          eq(marketDataQuarantine.symbol, symbol),
+          eq(marketDataQuarantine.timeframe, interval),
+          eq(marketDataQuarantine.reason, 'outlier'),
+          gte(marketDataQuarantine.openTimeMs, fromMs),
+          lt(marketDataQuarantine.openTimeMs, toMs),
+        ),
+      )
+      .orderBy(
+        asc(marketDataQuarantine.openTimeMs),
+        asc(marketDataQuarantine.quarantinedAt),
+        asc(marketDataQuarantine.sourceFile),
+        asc(marketDataQuarantine.rowIndex),
+      );
+    const out = new Map<number, Candle>();
+    for (const row of rows) {
+      if (row.openTimeMs === null || out.has(row.openTimeMs)) continue;
+      const candle = parseQuarantinedKline(row.raw, symbol, interval);
+      if (candle?.openTimeMs === row.openTimeMs)
+        out.set(row.openTimeMs, candle);
+    }
+    return [...out.values()];
   }
 
   private storeRows(

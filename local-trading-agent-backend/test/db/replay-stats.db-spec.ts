@@ -73,7 +73,10 @@ function deps(reports: string[]): ReplayDeps {
       }),
     bootFailed: () => {},
     // No stored candles: every step is data_unknown, and nothing trades.
-    source: () => ({ candlesBetween: () => Promise.resolve([]) }),
+    source: () => ({
+      candlesBetween: () => Promise.resolve([]),
+      outlierCandlesBetween: () => Promise.resolve([]),
+    }),
     writeReport: (_dir, file) => {
       reports.push(file);
       return file;

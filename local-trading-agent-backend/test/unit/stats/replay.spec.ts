@@ -30,19 +30,32 @@ const RANGE = {
 };
 const DATA = syntheticUniverse(SYMBOLS, START, WARM_HOURS + 40);
 
-function source(data: ReadonlyMap<string, SymbolCandles>): CandleSource {
+function source(
+  data: ReadonlyMap<string, SymbolCandles>,
+  outliers: readonly Candle[] = [],
+): CandleSource {
+  const inRange = (c: Candle, fromMs: number, toMs: number): boolean =>
+    c.openTimeMs >= fromMs && c.openTimeMs < toMs;
   return {
     candlesBetween: (symbol, interval: KlineInterval, fromMs, toMs) => {
       const all = data.get(symbol)?.[interval as '15m' | '1h'] ?? [];
-      return Promise.resolve(
-        all.filter((c) => c.openTimeMs >= fromMs && c.openTimeMs < toMs),
-      );
+      return Promise.resolve(all.filter((c) => inRange(c, fromMs, toMs)));
     },
+    outlierCandlesBetween: (symbol, interval, fromMs, toMs) =>
+      Promise.resolve(
+        outliers.filter(
+          (c) =>
+            c.symbol === symbol &&
+            c.interval === interval &&
+            inRange(c, fromMs, toMs),
+        ),
+      ),
   };
 }
 
 const replay = (
   data: ReadonlyMap<string, SymbolCandles>,
+  outliers: readonly Candle[] = [],
 ): Promise<ReplayResult> =>
   runReplay(
     {
@@ -52,7 +65,7 @@ const replay = (
       strategyVersion: STRATEGY_VERSION,
       chunkMs: 12 * H1,
     },
-    source(data),
+    source(data, outliers),
   );
 
 function candleAt(
@@ -122,6 +135,36 @@ describe('replay: no look-ahead', () => {
     expect(trade?.entryRawPrice.eq(signalBar.close)).toBe(false);
     expect(trade?.marketRegime).toBe(first.marketRegime);
     expect(trade?.assetRegime).toBe(first.assetRegime);
+  });
+
+  it('M3.1: with a position open, a quarantined crash bar that crosses the stop triggers the stop', async () => {
+    const trade = baseline.books.all.trades.find(
+      (t) =>
+        t.exits[0] !== undefined && t.exits[0].atMs > t.entryTimeMs + 2 * M15,
+    );
+    if (trade === undefined) throw new Error('no trade open for two bars');
+    // The bar after the entry bar: stored history loses it, quarantine
+    // holds it as an outlier whose low crashes through the stop.
+    const stored = candleAt(DATA, trade.symbol, trade.entryTimeMs + M15);
+    const crash: Candle = { ...stored, low: trade.stop.times('0.9') };
+    const changed = new Map(DATA);
+    const series = DATA.get(trade.symbol) as SymbolCandles;
+    changed.set(trade.symbol, {
+      ...series,
+      '15m': series['15m'].filter((c) => c !== stored),
+    });
+
+    const result = await replay(changed, [crash]);
+    const after = result.books.all.trades.find(
+      (t) => t.symbol === trade.symbol && t.entryTimeMs === trade.entryTimeMs,
+    );
+
+    expect(after?.exits).toHaveLength(1);
+    expect(after?.exitReason).toBe('stop');
+    expect(after?.exitTimeMs).toBe(stored.openTimeMs + M15);
+    expect(after?.exits[0]?.rawPrice.eq(trade.stop)).toBe(true);
+    expect(result.books.all.exitsFromQuarantinedBar).toBeGreaterThanOrEqual(1);
+    expect(result.books.all.quarantinedBarsWhileOpen).toBeGreaterThanOrEqual(1);
   });
 
   it('records the D14 window flag, and the d14 book trades only in-window signals', () => {
