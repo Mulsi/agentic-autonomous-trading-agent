@@ -60,6 +60,8 @@ describe('the real schema follows the column conventions', () => {
       'orders',
       'fills',
       'paper_account',
+      // M5: Claude decisions.
+      'claude_decisions',
     ]);
   });
 

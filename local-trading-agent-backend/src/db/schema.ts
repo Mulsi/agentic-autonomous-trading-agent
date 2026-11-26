@@ -393,3 +393,55 @@ export const paperAccount = pgTable('paper_account', {
   dayStartMs: bigint('day_start_ms', { mode: 'number' }).notNull(),
   dayStartEquity: numeric('day_start_equity').notNull(),
 });
+
+/**
+ * §7 and §9 `claude_decisions` (M5): one row per guarded decision, WAITs
+ * included, also outside the window where no process starts. `output` is the
+ * structured output as text (no json/jsonb, see the conventions above), and
+ * `snapshot` the canonical snapshot whose sha256 is `snapshot_hash`.
+ */
+export const claudeDecisions = pgTable(
+  'claude_decisions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind').notNull(),
+    symbol: text('symbol').notNull(),
+    requestedAtMs: bigint('requested_at_ms', { mode: 'number' }).notNull(),
+    /** The local date (YYYY-MM-DD) the D14 night started; null outside it. */
+    windowNight: text('window_night'),
+    snapshotHash: text('snapshot_hash').notNull(),
+    snapshotVersion: text('snapshot_version').notNull(),
+    schemaVersion: text('schema_version').notNull(),
+    snapshot: text('snapshot').notNull(),
+    provider: text('provider').notNull(),
+    cliVersion: text('cli_version'),
+    model: text('model'),
+    effort: text('effort'),
+    promptVersion: text('prompt_version'),
+    decision: text('decision').notNull(),
+    exitReason: text('exit_reason').notNull(),
+    processStarted: boolean('process_started').notNull(),
+    output: text('output'),
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    cacheReadTokens: integer('cache_read_tokens'),
+    /** The CLI's notional estimate; nothing is billed per call. */
+    notionalCostUsd: numeric('notional_cost_usd'),
+    latencyMs: bigint('latency_ms', { mode: 'number' }),
+    recordedAt: timestamp('recorded_at', { withTimezone: true, precision: 3 })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check('claude_decisions_kind', sql`${table.kind} in ('entry', 'reassess')`),
+    check(
+      'claude_decisions_decision',
+      sql`${table.decision} in ('BUY', 'WAIT', 'REJECT', 'HOLD', 'REDUCE', 'CLOSE')`,
+    ),
+    check(
+      'claude_decisions_window_night',
+      sql`${table.windowNight} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`,
+    ),
+    index('claude_decisions_night').on(table.windowNight),
+  ],
+);

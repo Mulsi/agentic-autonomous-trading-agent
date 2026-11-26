@@ -1,0 +1,158 @@
+{
+  "hash": "f0b6b2e04cfeaf54ed25ac1256594cc26521b110ddbf5ddb37137a964f5c743b",
+  "snapshot": {
+    "snapshot_version": "snapshot.v1",
+    "kind": "entry",
+    "symbol": "ADAUSDT",
+    "as_of": "2026-10-02T12:00:00.000Z",
+    "as_of_ms": 1790942400000,
+    "data_health": {
+      "asset": "STALE",
+      "market_reference": "OK",
+      "identity": "VERIFIED",
+      "ledger_clean": true,
+      "unknown_orders": 0
+    },
+    "market_state": {
+      "15m": null,
+      "1h": null,
+      "4h": null
+    },
+    "signals": {
+      "matrix": [
+        {
+          "name": "trend_a",
+          "family": "trend",
+          "group": "price",
+          "timeframe": "15m",
+          "status": "active",
+          "strength": 1,
+          "as_of": "2026-10-02T11:59:00.000Z",
+          "valid_until": "2026-10-02T12:15:00.000Z",
+          "reason": null
+        },
+        {
+          "name": "trend_b",
+          "family": "trend",
+          "group": "price",
+          "timeframe": "15m",
+          "status": "active",
+          "strength": 1,
+          "as_of": "2026-10-02T11:59:00.000Z",
+          "valid_until": "2026-10-02T12:15:00.000Z",
+          "reason": null
+        },
+        {
+          "name": "momentum_a",
+          "family": "momentum",
+          "group": "price",
+          "timeframe": "15m",
+          "status": "active",
+          "strength": 1,
+          "as_of": "2026-10-02T11:59:00.000Z",
+          "valid_until": "2026-10-02T12:15:00.000Z",
+          "reason": null
+        },
+        {
+          "name": "structure_a",
+          "family": "structure",
+          "group": "price",
+          "timeframe": "15m",
+          "status": "active",
+          "strength": 1,
+          "as_of": "2026-10-02T11:59:00.000Z",
+          "valid_until": "2026-10-02T12:15:00.000Z",
+          "reason": null
+        },
+        {
+          "name": "flow_a",
+          "family": "order_flow",
+          "group": "flow",
+          "timeframe": "15m",
+          "status": "active",
+          "strength": 1,
+          "as_of": "2026-10-02T11:59:00.000Z",
+          "valid_until": "2026-10-02T12:15:00.000Z",
+          "reason": null
+        }
+      ],
+      "gate": {
+        "passed": true,
+        "counted": [
+          "trend_a",
+          "trend_b",
+          "momentum_a",
+          "structure_a",
+          "flow_a"
+        ],
+        "capped": [],
+        "families": [
+          "trend",
+          "momentum",
+          "structure",
+          "order_flow"
+        ],
+        "groups": [
+          "price",
+          "flow"
+        ],
+        "failures": []
+      },
+      "vetoes": []
+    },
+    "derivatives": {
+      "available": false,
+      "reason": "not_in_slice_1_data"
+    },
+    "regime": {
+      "market": {
+        "regime": "STRONG_BULL",
+        "reasons": [
+          "fixture"
+        ]
+      },
+      "asset": {
+        "regime": "WEAK_BULL",
+        "reasons": [
+          "fixture"
+        ]
+      },
+      "breadth": 0.6
+    },
+    "strategy": {
+      "name": "trend_continuation",
+      "version": "trend_continuation-m2-1"
+    },
+    "geometry": {
+      "entry_reference": "100",
+      "swing_low": "96.5",
+      "atr_1h": "2",
+      "stop": "96",
+      "stop_bound": "none",
+      "risk_per_unit": "4",
+      "tp1": "107",
+      "tp2": "112"
+    },
+    "strategy_stats": {
+      "provisional": true,
+      "bucket": null,
+      "ev_status": "UNKNOWN",
+      "ev_unknown_reason": "no_bucket",
+      "ev_source": null,
+      "expected_probability": null,
+      "expected_rr": "1.7500",
+      "expected_value_r": null
+    },
+    "portfolio": {
+      "equity": "10000",
+      "cash": "10000",
+      "day_start_equity": "10000",
+      "daily_pnl": "0",
+      "total_exposure": "0",
+      "open_positions": [],
+      "entries_last_24h_this_asset": 0,
+      "entries_limit_24h": 48,
+      "kill_switch": "OFF"
+    }
+  }
+}
