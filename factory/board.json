@@ -350,6 +350,20 @@
       "reason": "lean mode; human decides on new params",
       "builder": "a65fa595dd154f70a",
       "updatedAt": "2026-11-26T18:08:07Z"
+    },
+    {
+      "id": "018-run-loop",
+      "title": "M6 Run loop, CLI, daily report, launchd",
+      "branch": "factory/018-run-loop",
+      "stage": "spec",
+      "round": 0,
+      "maxRounds": 1,
+      "rounds": [],
+      "gate": "pending",
+      "needsHuman": true,
+      "reason": "lean mode; waits for M5 merge",
+      "builder": "",
+      "updatedAt": "2026-11-26T18:17:57Z"
     }
   ]
 }
