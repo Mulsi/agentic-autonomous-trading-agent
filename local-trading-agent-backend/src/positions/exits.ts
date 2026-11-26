@@ -32,6 +32,11 @@ export const EXIT_PARAMS = Object.freeze({
   breakevenAfterTp1: builder(true),
 });
 
+export interface ExitParams {
+  readonly tp1ExitFraction: Param<string>;
+  readonly breakevenAfterTp1: Param<boolean>;
+}
+
 export type ExitReason =
   'stop' | 'trail' | 'tp1' | 'tp2' | 'time_stop' | 'end_of_data';
 
@@ -114,8 +119,15 @@ export function openPosition(
   };
 }
 
-/** One closed 15m bar against an open position. */
-export function updateOnBar(state: PositionState, bar: ExitBar): BarUpdate {
+/**
+ * One closed 15m bar against an open position. Live callers use the default
+ * EXIT_PARAMS; only the replay's tuning override passes others.
+ */
+export function updateOnBar(
+  state: PositionState,
+  bar: ExitBar,
+  exitParams: ExitParams = EXIT_PARAMS,
+): BarUpdate {
   if (bar.openTimeMs < state.entryTimeMs) {
     throw new RangeError('the bar opened before the entry');
   }
@@ -150,7 +162,7 @@ export function updateOnBar(state: PositionState, bar: ExitBar): BarUpdate {
     if (raw !== undefined) {
       const fraction = Decimal.min(
         remaining,
-        new Decimal(EXIT_PARAMS.tp1ExitFraction.value),
+        new Decimal(exitParams.tp1ExitFraction.value),
       );
       fills.push({
         reason: 'tp1',
@@ -203,7 +215,7 @@ export function updateOnBar(state: PositionState, bar: ExitBar): BarUpdate {
   if (tp1Filled) {
     highWater =
       highWater === undefined ? bar.high : Decimal.max(highWater, bar.high);
-    if (EXIT_PARAMS.breakevenAfterTp1.value) {
+    if (exitParams.breakevenAfterTp1.value) {
       stop = Decimal.max(stop, state.entryPrice);
     }
     stop = Decimal.max(stop, highWater.minus(state.trailDistance));

@@ -27,6 +27,7 @@ import {
 import { STRATEGY_PARAMS } from '../strategy/params.js';
 import type { TradeGeometry } from '../strategy/trend-continuation.js';
 import { PAPER_COSTS, settleTrade, type CostModel } from './fill-model.js';
+import { passesTuning, type Tuning } from './tuning.js';
 
 // The S6 replay (M3). Walks time in 15m steps, calls M2's evaluateAt (the
 // live code, D13) at each close, and runs two simulated books from the same
@@ -143,6 +144,8 @@ export interface ReplayResult {
   readonly steps: number;
   readonly candidates: number;
   readonly statusCounts: Readonly<Record<SymbolStatus, number>>;
+  /** Candidates dropped by the tuning filters (0 without tuning). */
+  readonly tuningFiltered: number;
   readonly books: Readonly<Record<BookName, BookResult>>;
 }
 
@@ -156,6 +159,11 @@ export interface ReplayOptions {
   /** Candles are loaded this many ms at a time. Default 30 days. */
   readonly chunkMs?: number;
   readonly onChunk?: (doneToMs: number) => void;
+  /**
+   * Replay-only parameter override (job 017). Its strategyVersion must equal
+   * `strategyVersion`. Absent: the live defaults.
+   */
+  readonly tuning?: Tuning;
 }
 
 /** History loaded before each step: evaluateAt's 1h tail plus a margin. */
@@ -211,6 +219,7 @@ class Book {
     readonly name: BookName,
     private readonly strategyVersion: string,
     private readonly costs: CostModel,
+    private readonly tuning: Tuning | undefined,
   ) {}
 
   /**
@@ -231,7 +240,11 @@ class Book {
       this.missingBarsWhileOpen++;
       return;
     }
-    const update = updateOnBar(trade.state, exitBar(exitSource));
+    const update = updateOnBar(
+      trade.state,
+      exitBar(exitSource),
+      this.tuning?.exitParams,
+    );
     trade.state = update.state;
     trade.fills.push(...update.fills);
     if (bar === undefined) {
@@ -425,10 +438,18 @@ export async function runReplay(
   if (range.toMs <= range.fromMs) throw new RangeError('empty range');
   const costs = options.costs ?? PAPER_COSTS;
   const chunkMs = options.chunkMs ?? 30 * DAY_MS;
+  const tuning = options.tuning;
+  if (
+    tuning !== undefined &&
+    tuning.strategyVersion !== options.strategyVersion
+  ) {
+    throw new RangeError('the tuning is for another strategy version');
+  }
   const books = {
-    all: new Book('all', options.strategyVersion, costs),
-    d14: new Book('d14', options.strategyVersion, costs),
+    all: new Book('all', options.strategyVersion, costs, tuning),
+    d14: new Book('d14', options.strategyVersion, costs, tuning),
   };
+  let tuningFiltered = 0;
   const statusCounts = emptyStatusCounts();
   const buffers = new Map<string, Buffer>();
   const lastBars = new Map<string, Candle>();
@@ -478,11 +499,21 @@ export async function runReplay(
       const buffer = buffers.get(symbol) as Buffer;
       view.set(symbol, { '15m': buffer.m15, '1h': buffer.h1 });
     }
-    const evaluation = evaluateAt(t, view);
+    const evaluation = evaluateAt(
+      t,
+      view,
+      tuning === undefined
+        ? undefined
+        : { params: tuning.params, strategyVersion: tuning.strategyVersion },
+    );
     for (const row of evaluation.symbols) statusCounts[row.status]++;
     const inWindow = inNightlyWindow(t, options.window);
     for (const candidate of evaluation.candidates) {
       candidates++;
+      if (!passesTuning(candidate, tuning)) {
+        tuningFiltered++;
+        continue;
+      }
       for (const name of BOOKS) books[name].onCandidate(candidate, t, inWindow);
     }
   }
@@ -499,6 +530,7 @@ export async function runReplay(
     steps,
     candidates,
     statusCounts,
+    tuningFiltered,
     books: { all: books.all.result(), d14: books.d14.result() },
   };
 }

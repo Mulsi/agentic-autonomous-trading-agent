@@ -6,7 +6,7 @@ import { INTERVAL_MS, type Candle } from '../market-data/normalizer.js';
 import type { Regime } from '../regime/regime.js';
 import { htfUptrend } from '../signals/catalogue.js';
 import { Decimal } from '../shared/decimal.js';
-import { STRATEGY_PARAMS } from './params.js';
+import { STRATEGY_PARAMS, type StrategyParams } from './params.js';
 
 // §5 S5 trend_continuation: pullback-and-resume inside an established
 // higher-timeframe uptrend. Setup and geometry only; no EV (M3). Pure (D13).
@@ -38,8 +38,8 @@ export function trendContinuationSetup(
   m15: TimeframeFeatures,
   h1: TimeframeFeatures,
   h4: TimeframeFeatures,
+  P: StrategyParams = STRATEGY_PARAMS,
 ): SetupResult {
-  const P = STRATEGY_PARAMS;
   const failures: SetupFailure[] = [];
 
   if (htfUptrend(h4) === false) failures.push('no_htf_uptrend');
@@ -103,8 +103,8 @@ export function trendContinuationGeometry(
   candles15m: readonly Candle[],
   candles1h: readonly Candle[],
   h1: TimeframeFeatures,
+  P: StrategyParams = STRATEGY_PARAMS,
 ): TradeGeometry | undefined {
-  const P = STRATEGY_PARAMS;
   const lastCandle = candles15m[candles15m.length - 1];
   const atrNumber = last(h1.atr);
   if (lastCandle === undefined || !(atrNumber > 0)) return undefined;

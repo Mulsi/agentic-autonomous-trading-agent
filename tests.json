@@ -449,6 +449,12 @@
       "milestone": "M4",
       "covers": "throwaway database: the 48-entry counter inside the SERIALIZABLE approval transaction at the 24h boundary (23:59:59.999 counts, 24:00 does not), two concurrent approvals at 47 for one asset pass exactly once (three rounds), the count survives a restart; one risk_events row per evaluation with every check; a wrong identity marker rejects; the kill switch latches across a restart, blocks approval, and resume clears it; round 2 (B1): an entry stamped after the caller nowMs counts (sequential), and two concurrent approvals at 47 with different nowMs pass exactly once",
       "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/stats/tuning.spec.ts",
+      "milestone": "M5",
+      "covers": "job 017 tuning: a replay --params override with an unknown key refuses, in parseTuning and in the replay CLI (usage error before the database opens)",
+      "status": "passing"
     }
   ]
 }

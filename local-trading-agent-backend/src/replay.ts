@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -23,6 +23,7 @@ import {
 } from './stats/replay.js';
 import { claimTestRun, replaceStats } from './stats/stats-store.js';
 import { statsRows, summarize } from './stats/stats.js';
+import { parseTuning, type Tuning } from './stats/tuning.js';
 import { STRATEGY_VERSION } from './strategy/trend-continuation.js';
 
 // The replay command (M3, §5 S6). Reads stored 15m and 1h candles for the D3
@@ -33,6 +34,12 @@ import { STRATEGY_VERSION } from './strategy/trend-continuation.js';
 // read; a second test run for the same strategy version refuses.
 //
 // A --symbols run is a subset: it writes the report only, never stats.
+//
+// Tuning (job 017): --params <file.json> overrides some strategy and exit
+// params for this replay only, and needs --strategy-version
+// trend_continuation-tune-<n>, under which its stats are written. Either flag
+// alone refuses, and neither is allowed on the test split. Live code never
+// reads the override.
 //
 // Exit codes: 0 done, 1 refused or failed, 2 usage error.
 
@@ -45,8 +52,10 @@ export const TEST_CONSENT = '--i-understand-test-runs-once';
 export const USAGE = [
   'usage: replay --split train|validation|test [--symbols BTCUSDT,ETHUSDT,...]',
   `              [--report-dir reports] [${TEST_CONSENT}]`,
+  '              [--params <file.json> --strategy-version trend_continuation-tune-<n>]',
   `The test split needs ${TEST_CONSENT}, runs on the full universe and runs`,
   'once per strategy version. A --symbols run writes no strategy_stats.',
+  '--params and --strategy-version go together and never with the test split.',
 ].join('\n');
 
 export interface ReplayContext {
@@ -62,6 +71,53 @@ export interface ReplayDeps {
   readonly source: (db: Database) => CandleSource;
   readonly writeReport: (dir: string, name: string, text: string) => string;
   readonly stderr: (text: string) => void;
+  /** Reads the --params file; defaults to a UTF-8 file read. */
+  readonly readParams?: (path: string) => string;
+}
+
+const MAX_PARAMS_BYTES = 64 * 1024;
+
+function readParamsFile(path: string): string {
+  return readFileSync(path, 'utf8');
+}
+
+type TuningArg =
+  | { readonly ok: true; readonly tuning: Tuning | undefined }
+  | { readonly ok: false; readonly message: string };
+
+function tuningArg(
+  paramsPath: string | undefined,
+  version: string | undefined,
+  read: (path: string) => string,
+): TuningArg {
+  if (paramsPath === undefined && version === undefined) {
+    return { ok: true, tuning: undefined };
+  }
+  if (paramsPath === undefined || version === undefined) {
+    return {
+      ok: false,
+      message: '--params and --strategy-version must be given together',
+    };
+  }
+  let text: string;
+  try {
+    text = read(paramsPath);
+  } catch (error) {
+    return { ok: false, message: `cannot read --params: ${errorName(error)}` };
+  }
+  if (text.length > MAX_PARAMS_BYTES) {
+    return { ok: false, message: '--params file is too large' };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, message: '--params is not valid JSON' };
+  }
+  const parsed = parseTuning(raw, version);
+  return parsed.ok
+    ? { ok: true, tuning: parsed.tuning }
+    : { ok: false, message: parsed.message };
 }
 
 function errorName(error: unknown): string {
@@ -84,7 +140,7 @@ export async function run(
 ): Promise<number> {
   const flags = parseFlags(argv, {
     required: ['--split'],
-    optional: ['--symbols', '--report-dir'],
+    optional: ['--symbols', '--report-dir', '--params', '--strategy-version'],
     switches: [TEST_CONSENT],
   });
   if (!flags.ok) {
@@ -110,6 +166,26 @@ export async function run(
     deps.stderr(`the test split runs on the full universe only\n${USAGE}\n`);
     return EXIT_USAGE;
   }
+  const paramsPath = flags.values['--params'];
+  const versionFlag = flags.values['--strategy-version'];
+  if (
+    split === 'test' &&
+    (paramsPath !== undefined || versionFlag !== undefined)
+  ) {
+    deps.stderr(`a tuning override never runs on the test split\n${USAGE}\n`);
+    return EXIT_USAGE;
+  }
+  const tuningResult = tuningArg(
+    paramsPath,
+    versionFlag,
+    deps.readParams ?? readParamsFile,
+  );
+  if (!tuningResult.ok) {
+    deps.stderr(`${tuningResult.message}\n${USAGE}\n`);
+    return EXIT_USAGE;
+  }
+  const tuning = tuningResult.tuning;
+  const strategyVersion = tuning?.strategyVersion ?? STRATEGY_VERSION;
   let symbols: readonly string[];
   try {
     symbols = list === undefined ? UNIVERSE : parseSymbols(list);
@@ -143,11 +219,11 @@ export async function run(
     }
     logger.log(line, 'Database');
     try {
-      if (split === 'test' && !(await claimTestRun(db, STRATEGY_VERSION))) {
+      if (split === 'test' && !(await claimTestRun(db, strategyVersion))) {
         logger.error(
           {
             msg: 'Replay refused: the test split already ran for this strategy version',
-            strategyVersion: STRATEGY_VERSION,
+            strategyVersion,
           },
           'Replay',
         );
@@ -157,7 +233,7 @@ export async function run(
       logger.log(
         {
           msg: 'Replay start',
-          strategyVersion: STRATEGY_VERSION,
+          strategyVersion,
           split,
           fromMs: range.fromMs,
           toMs: range.toMs,
@@ -170,7 +246,8 @@ export async function run(
           split,
           range,
           symbols,
-          strategyVersion: STRATEGY_VERSION,
+          strategyVersion,
+          ...(tuning === undefined ? {} : { tuning }),
           onChunk: (doneToMs) =>
             logger.log({ msg: 'Replay progress', doneToMs }, 'Replay'),
         },
@@ -179,21 +256,21 @@ export async function run(
       if (!subset) {
         await replaceStats(
           db,
-          STRATEGY_VERSION,
+          strategyVersion,
           split,
           statsRows(result, split),
         );
       }
-      const name = `replay-${STRATEGY_VERSION}-${split}${subset ? '-subset' : ''}.md`;
+      const name = `replay-${strategyVersion}-${split}${subset ? '-subset' : ''}.md`;
       const path = deps.writeReport(
         reportDir,
         name,
-        renderReport(result, !subset),
+        renderReport(result, !subset, tuning),
       );
       logger.log(
         {
           msg: 'Replay done',
-          strategyVersion: STRATEGY_VERSION,
+          strategyVersion,
           split,
           statsWritten: !subset,
           report: path,
