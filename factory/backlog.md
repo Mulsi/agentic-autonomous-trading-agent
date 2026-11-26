@@ -4,6 +4,22 @@
 
 Items follow `SLICE_1_PLAN.md` §5 in dependency order. The larger milestones are split so that each item fits one builder and one review. The plan's "Done when" for a milestone applies when its last item merges.
 
+## Lean MVP path (from 2026-11-26, the human's request)
+
+The human asked for a fast route to a running paper trader with minimal token use. These milestones replace the item-by-item order below until the trader runs; the remaining S-items stay as the later backlog.
+
+- **Process:** one builder per milestone, with a short spec written by the orchestrator. No spec-writer and no approver. New tests go only on non-negotiable safety code: risk checks, the 48-entry counter, the kill switch, exits, the Claude window guard and WAIT on error. Safety milestones (M4, M5) get one combined review; the others get none. Existing suites keep running.
+- **The safety rules in `CLAUDE.md` are unchanged.** That includes EV from the stats table, so entries wait for M3's replay stats.
+
+- [ ] M1 Live data loop: a REST poller for closed 15m and 1h bars across the D3 universe on exchange time, storing through the S1b candle store, plus a universe backfill command over the S1b loader. The 2022 backfill run needs the human's download approval and outlier values.
+- [ ] M2 Features and signals: the S2a indicators needed by the §6 catalogue, the minimal S2b structure (swings, higher low, BOS), S3 market and asset regime, S4 signal registry with the D5 gate, and S5 `trend_continuation` with the scanner. Flow (`taker_buy_pressure` from kline taker volume) and context (`breadth_supportive`) give the second group; the derivatives signals wait for S1b2/S1c2. All pure functions (D13).
+- [ ] M3 Replay and stats: S6a replay and fill model over the stored history, then S6b `strategy_stats` and EV by code with the D14 window filter. Produces the first performance report.
+- [ ] M4 Risk and paper execution (human): S7a `RISK_POLICY.yaml` with the §8 provisional values and hard checks, S7b 48-entry counter and kill switch, S8 paper broker with resident stops and targets, and S10a deterministic exits. Focused safety tests and one review.
+- [ ] M5 Claude decisions (human): S9a `DecisionProvider` with the CLI lockdown flags, snapshot builder, D14 window guard, nightly caps and WAIT on any error. Focused tests on the window guard and WAIT, plus one review.
+- [ ] M6 Run it: a `trader run` loop (poll, features, signals, gate, Claude in the window, risk, paper broker, exits), a daily report, and the `launchd` job (S11 minimal).
+
+Deferred until after M6: S1d WebSocket, S1b2/S1c2 derivatives, S1e liquidity, S2c, S9b, S10b, S12, and the S0 follow-ups.
+
 ## S0 Foundation
 - [x] S0a Repo foundation: `.nvmrc`, `engines`, strict tsconfig with `noUncheckedIndexedAccess`, a `typecheck` script, Makefile, `.env.example`, `progress.md`, `tests.json`. Replace the scaffold's HTTP listener, `AppController` and `@nestjs/observe` with a standalone application context. Zod settings where `TRADER_MODE` accepts only `paper`. Structured JSON logging. Settle the D1 and linter gaps listed in `CLAUDE.md`.
 - [x] S0b Database: `docker-compose.yml` with Postgres 16, Drizzle and drizzle-kit with an empty first migration, and the `research/` uv skeleton.
@@ -16,13 +32,15 @@ Items follow `SLICE_1_PLAN.md` §5 in dependency order. The larger milestones ar
 ## S1 Market data
 - [x] S1a Normalizer and validator: ms and µs timestamps (D12), duplicates, ordering, gaps, staleness, OHLC sanity, outliers, quarantine.
 - [x] S1b Bulk history loader from `data.binance.vision` with CHECKSUM verification. Required criterion carried from S1a (criterion 31): run the normalizer over the real BTCUSDT 15m spot file for 2026-10-01 after CHECKSUM verification and expect 96 accepted candles in µs, nothing quarantined or missing. The production outlier multiple must be at least 1 (S1a review). The other S1a hand-offs are in `progress.md` under Settlements › Market data. From here on, any `timestamptz` the server fills, whether by a Drizzle default or by `now()` in raw SQL (INSERT, UPDATE or trigger), is declared `timestamptz(3)`; the S0f schema scan sees only Drizzle defaults (S0f review).
-- [ ] S1c Read-only REST adapters, rate-limit aware.
+- [x] S1c Read-only REST adapters, rate-limit aware.
 - [ ] S1d WebSocket workers: reconnect, rotation, resubscribe, gap backfill.
 
 ## S2 Features
 - [ ] S2a Indicators: EMA, SMA, ATR, RSI, MACD, ROC, ADX, Bollinger width, RVOL, VWAP, plus the look-ahead guard test.
 - [ ] S2b Structure: swings, HH/HL/LH/LL, BOS/CHoCH, ranges.
 - [ ] S1b2 Derivatives bulk files (S1b scope split): `data.binance.vision` funding, premium-index and metrics files, their row schemas and tables, through the S1b loader and checks. Also from the S1b reviews: add the archive SHA-256 to `market_data_quarantine` rows so a republished file's changed lines are kept; a test that a zip timeout makes no retry (`http.urls()` is exactly CHECKSUM then zip); wrap `context.close()` in `backfill.ts` so a close error keeps the exit code; replace the `as` casts at `bulk-loader.ts` (sink) and `zip-entry.ts` (error code). Metrics rows with off-grid times are quarantined, never silently dropped by `missingRanges` (S1a review). Adds a migration, so it needs a human.
+- [ ] S1c2 Derivatives REST (S1c scope split): futures funding, open interest and premium index through the S1c adapter pattern (allow-list, limiter, no retries), after S1b2 settles their row schemas, including negative values the current decimal parser refuses.
+- [ ] S1e Liquidity data for the D3 check (S1c scope split): REST `bookTicker` and `ticker/24hr` with the D3 liquidity filter. The thresholds come from the plan or the human, never invented. Must merge before S5.
 - [ ] S2c Flow, derivatives and breadth features.
 
 ## S3 to S6 Decision pipeline

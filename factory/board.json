@@ -232,6 +232,29 @@
       "reason": "",
       "builder": "a0087254fe7c20641",
       "updatedAt": "2026-11-23T19:22:00Z"
+    },
+    {
+      "id": "010-rest-adapters",
+      "title": "S1c Read-only REST adapters",
+      "branch": "factory/010-rest-adapters",
+      "stage": "merged",
+      "round": 1,
+      "maxRounds": 2,
+      "rounds": [
+        {
+          "reviews": {
+            "security": "pending",
+            "risk": "pending",
+            "quant": "pending",
+            "code": "pending"
+          }
+        }
+      ],
+      "gate": "pending",
+      "needsHuman": false,
+      "reason": "merged at the human's request without round-1 reviews or the smoke check (lean mode)",
+      "builder": "acb62cec8b8bd66b1",
+      "updatedAt": "2026-11-26T14:44:35Z"
     }
   ]
 }
