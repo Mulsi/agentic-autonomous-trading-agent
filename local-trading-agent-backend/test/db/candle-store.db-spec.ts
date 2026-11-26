@@ -11,7 +11,9 @@ import {
   type FileSummary,
   type LoadRequest,
 } from '../../src/market-data/bulk-loader.js';
+import { createSpotRest } from '../../src/market-data/binance-spot.js';
 import { DrizzleCandleSink } from '../../src/market-data/candle-store.js';
+import { pollOnce, REST_SOURCE } from '../../src/market-data/poller.js';
 import { parseNonNegativeDecimal } from '../../src/shared/decimal.js';
 import {
   composeUrl,
@@ -32,6 +34,12 @@ import {
   SLOTS_PER_DAY,
   STEP_MS,
 } from '../fixtures/market-data/bulk.js';
+import {
+  dayRestRows,
+  FakeClocks,
+  FakeRest,
+  TEST_OPTIONS,
+} from '../fixtures/market-data/rest.js';
 
 // S1b criteria 21, 22, 23 and the SQL half of 29, against the compose Postgres
 // from `make db-up`. Every database is a throwaway `trader_test_*` one,
@@ -526,5 +534,98 @@ describe('the SQL checks (criterion 29)', () => {
         "INSERT INTO market_data_quarantine (source, source_file, row_index, symbol, timeframe, reason, raw) VALUES ('x', 'f', 0, 'BTCUSDT', '15m', 'stored_conflict', 'x')",
       ),
     ).toBeUndefined();
+  });
+});
+
+describe('the REST poller writes through the store (M1)', () => {
+  it('stores closed bars and a quarantined row, then resumes from the store', async () => {
+    const database = await migratedDatabase();
+    try {
+      const db = database.connection.db;
+      const sink = new DrizzleCandleSink(db);
+      const rows = dayRestRows();
+      // A second copy of slot 10 with high below low: quarantined, while the
+      // good copy is kept.
+      const bad = [...(rows[10] as unknown[])];
+      bad[2] = '1.00000000';
+      const http = new FakeRest();
+      http.series = [...rows.slice(0, 11), bad, ...rows.slice(11)];
+      http.serverTimeMs = DAY_START + 40 * STEP_MS + 5_000;
+      const clocks = new FakeClocks();
+      clocks.wall = http.serverTimeMs;
+      const rest = createSpotRest(
+        {
+          http,
+          monotonicMs: clocks.monotonicMs,
+          wallClockMs: clocks.wallClockMs,
+        },
+        TEST_OPTIONS,
+      );
+      const poll = () =>
+        pollOnce(
+          {
+            symbols: ['BTCUSDT'],
+            intervals: ['15m'],
+            outlier: { window: 4, maxRangeMultiple: 1000 },
+          },
+          {
+            rest,
+            store: sink,
+            identity: { status: 'VERIFIED', marker: 'm' },
+            wallClockMs: clocks.wallClockMs,
+          },
+        );
+
+      // Nothing stored yet: the first poll reaches 1,000 slots back, so the
+      // slots before the fixture day are missing and the state is UNKNOWN.
+      const first = await poll();
+      expect(first.symbols[0]?.health).toBe('UNKNOWN');
+      expect(first.symbols[0]?.intervals[0]).toMatchObject({
+        accepted: 40,
+        inserted: 40,
+      });
+      const stored = await db
+        .select()
+        .from(candles)
+        .orderBy(asc(candles.openTimeMs));
+      expect(stored).toHaveLength(40);
+      expect(stored.every((row) => row.source === REST_SOURCE)).toBe(true);
+      expect(stored.at(-1)?.openTimeMs).toBe(DAY_START + 39 * STEP_MS);
+      const quarantined = await db.select().from(marketDataQuarantine);
+      expect(quarantined).toHaveLength(1);
+      expect(quarantined[0]).toMatchObject({
+        source: REST_SOURCE,
+        reason: 'ohlc_inconsistent',
+        openTimeMs: DAY_START + 10 * STEP_MS,
+        raw: JSON.stringify(bad),
+      });
+
+      // The next bar closes: the poll resumes after the stored bars, judged
+      // against stored history, and is OK.
+      http.serverTimeMs += STEP_MS;
+      clocks.advance(STEP_MS);
+      const before = http.requests.length;
+      const second = await poll();
+      expect(second.symbols[0]?.health).toBe('OK');
+      expect(second.symbols[0]?.intervals[0]).toMatchObject({
+        fromMs: DAY_START + 40 * STEP_MS,
+        accepted: 1,
+        inserted: 1,
+        unjudged: 0,
+      });
+      expect(http.endpoints().slice(before)).toEqual(['time', 'klines']);
+      expect(await db.select({ n: count() }).from(candles)).toEqual([
+        { n: 41 },
+      ]);
+
+      const recent = await sink.recentCandles('BTCUSDT', '15m', 3);
+      expect(recent.map((bar) => bar.openTimeMs)).toEqual([
+        DAY_START + 38 * STEP_MS,
+        DAY_START + 39 * STEP_MS,
+        DAY_START + 40 * STEP_MS,
+      ]);
+    } finally {
+      await dropMigrated(database);
+    }
   });
 });

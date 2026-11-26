@@ -12,6 +12,7 @@
   "scripts": {
     "build": "pnpm typecheck && nest build",
     "backfill": "node --env-file=../.env dist/backfill.js",
+    "backfill-universe": "node --env-file=../.env dist/backfill-universe.js",
     "db:generate": "DOTENV_CONFIG_PATH=/dev/null drizzle-kit generate",
     "db:migrate": "DOTENV_CONFIG_PATH=/dev/null drizzle-kit migrate",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
@@ -20,6 +21,7 @@
     "start:debug": "nest start --debug --watch --env-file ../.env",
     "start:prod": "node --env-file=../.env dist/main.js",
     "lint": "eslint src test",
+    "poll-once": "node --env-file=../.env dist/poll-once.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",

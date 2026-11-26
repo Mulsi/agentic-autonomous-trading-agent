@@ -1,3 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  parseLiveConfig,
+  readLiveConfig,
+} from '../../../src/market-data/live-config.js';
 import {
   admit,
   ceiling,
@@ -12,7 +18,7 @@ import {
   type Observation,
   type RateLimitState,
 } from '../../../src/market-data/rest-rate-limit.js';
-import { readAppFile } from '../../fixtures/repo.js';
+import { appRoot, readAppFile } from '../../fixtures/repo.js';
 
 // S1c criteria 8 to 11: the pure limiter.
 
@@ -335,5 +341,53 @@ describe('429 and 418 (criterion 11)', () => {
       expect(state.block).toBeUndefined();
       expect(admit(state, 1, T0).admitted).toBe(true);
     }
+  });
+});
+
+// M1: the committed example carries Binance's published weights, and the
+// loader refuses to run while an outlier value is still a placeholder.
+
+const EXAMPLE = join(appRoot, 'config/market-data.example.json');
+
+function example(): { outlier: Record<string, unknown> } {
+  return JSON.parse(readFileSync(EXAMPLE, 'utf8')) as {
+    outlier: Record<string, unknown>;
+  };
+}
+
+describe('the market-data config (M1)', () => {
+  it('refuses the committed example while its outlier values are placeholders', () => {
+    expect(() => readLiveConfig(EXAMPLE, readFileSync)).toThrow(
+      'config outlier.window is a placeholder: a human must set it',
+    );
+    const halfSet = example();
+    halfSet.outlier.window = 20;
+    expect(() => parseLiveConfig(halfSet)).toThrow(
+      'config outlier.maxRangeMultiple is a placeholder',
+    );
+  });
+
+  it('accepts the example once a human sets the outlier values', () => {
+    const set = example();
+    set.outlier = { window: 20, maxRangeMultiple: 8 };
+
+    expect(parseLiveConfig(set)).toEqual({
+      spotRest: {
+        maxUsedWeight1m: 6000,
+        weights: { time: 1, exchangeInfo: 20, klines: 2 },
+        backoffWithoutRetryAfterMs: 120000,
+        closeDelayMs: 2000,
+      },
+      outlier: { window: 20, maxRangeMultiple: 8 },
+    });
+  });
+
+  it('refuses a multiple below 1', () => {
+    const set = example();
+    set.outlier = { window: 20, maxRangeMultiple: 0.5 };
+
+    expect(() => parseLiveConfig(set)).toThrow(
+      'config outlier.maxRangeMultiple must be a finite number >= 1',
+    );
   });
 });

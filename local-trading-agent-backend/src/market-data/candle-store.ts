@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { assets, candles, marketDataQuarantine } from '../db/schema.js';
 import { Decimal } from '../shared/decimal.js';
@@ -9,16 +9,17 @@ import {
   quarantineRow,
   storedRows,
   type CandleSink,
-  type StoredCandle,
   type StoredQuarantine,
   type WriteResult,
 } from './bulk-loader.js';
-import type { Candle } from './normalizer.js';
+import type { Candle, KlineInterval } from './normalizer.js';
+import type { PollStore, RestPage } from './poller.js';
 import type { KlineBatch } from './validator.js';
 
 // The one place under src/ that writes market data (S1b). Writes go only
 // through the Drizzle query builder with bound parameters: no raw SQL, and a
-// stored row is never changed or removed. Each file is one transaction.
+// stored row is never changed or removed. Each bulk file and each REST page
+// is one transaction.
 
 /** The Drizzle transaction handle. */
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
@@ -64,7 +65,21 @@ export function sameMarketFields(
   );
 }
 
-export class DrizzleCandleSink implements CandleSink {
+/** Where a batch of rows comes from, for the rows the store writes. */
+interface Target {
+  readonly symbol: string;
+  readonly interval: KlineInterval;
+  readonly source: string;
+}
+
+/** One candle to store, and its `stored_conflict` row if it differs. */
+interface Incoming {
+  readonly candle: Candle;
+  readonly outlierChecked: boolean;
+  readonly conflict: () => StoredQuarantine;
+}
+
+export class DrizzleCandleSink implements CandleSink, PollStore {
   constructor(private readonly db: Database) {}
 
   storeFile(
@@ -73,19 +88,98 @@ export class DrizzleCandleSink implements CandleSink {
     lines: readonly CsvLine[],
   ): Promise<WriteResult> {
     const rows = storedRows(file, batch, lines);
+    return this.storeRows(
+      { symbol: file.symbol, interval: file.interval, source: BULK_SOURCE },
+      rows.candles.map(({ candle, outlierChecked, line }) => ({
+        candle,
+        outlierChecked,
+        conflict: () =>
+          quarantineRow(file, line, 'stored_conflict', candle.openTimeMs),
+      })),
+      rows.quarantine,
+    );
+  }
+
+  /** Stores one REST page (M1), with the same rules as a bulk file. */
+  storeRest(page: RestPage): Promise<WriteResult> {
+    return this.storeRows(
+      { symbol: page.symbol, interval: page.interval, source: page.source },
+      page.candles.map(({ candle, outlierChecked, rowIndex, raw }) => ({
+        candle,
+        outlierChecked,
+        conflict: (): StoredQuarantine => ({
+          source: page.source,
+          sourceFile: page.sourceFile,
+          rowIndex,
+          symbol: page.symbol,
+          timeframe: page.interval,
+          reason: 'stored_conflict',
+          openTimeMs: candle.openTimeMs,
+          raw,
+        }),
+      })),
+      page.quarantine,
+    );
+  }
+
+  /** The newest `limit` stored candles, ascending by open time. */
+  async recentCandles(
+    symbol: string,
+    interval: KlineInterval,
+    limit: number,
+  ): Promise<Candle[]> {
+    if (!Number.isSafeInteger(limit) || limit < 1) {
+      throw new RangeError('limit must be an integer >= 1');
+    }
+    const rows = await this.db
+      .select({ candle: candles })
+      .from(candles)
+      .innerJoin(assets, eq(candles.assetId, assets.id))
+      .where(
+        and(
+          eq(assets.exchange, EXCHANGE),
+          eq(assets.marketType, MARKET_TYPE),
+          eq(assets.symbol, symbol),
+          eq(candles.timeframe, interval),
+        ),
+      )
+      .orderBy(desc(candles.openTimeMs))
+      .limit(limit);
+    return rows.reverse().map(({ candle: row }) => ({
+      symbol,
+      interval,
+      openTimeMs: row.openTimeMs,
+      closeTimeMs: row.closeTimeMs,
+      open: new Decimal(row.open),
+      high: new Decimal(row.high),
+      low: new Decimal(row.low),
+      close: new Decimal(row.close),
+      volume: new Decimal(row.volume),
+      quoteVolume: new Decimal(row.quoteVolume),
+      takerBuyBaseVolume: new Decimal(row.takerBuyBaseVolume),
+      takerBuyQuoteVolume: new Decimal(row.takerBuyQuoteVolume),
+      tradeCount: Number(row.tradeCount),
+    }));
+  }
+
+  private storeRows(
+    target: Target,
+    incoming: readonly Incoming[],
+    quarantine: readonly StoredQuarantine[],
+  ): Promise<WriteResult> {
     return this.db.transaction(async (tx) => {
-      const assetId = await this.assetId(tx, file.symbol);
+      const assetId = await this.assetId(tx, target.symbol);
       const insertedTimes = await this.insertCandles(
         tx,
         assetId,
-        file,
-        rows.candles,
+        target,
+        incoming,
       );
-      const notInserted = rows.candles.filter(
+      const notInserted = incoming.filter(
         ({ candle }) => !insertedTimes.has(candle.openTimeMs),
       );
-      const conflicts = await this.conflicts(tx, assetId, file, notInserted);
-      await this.insertQuarantine(tx, [...rows.quarantine, ...conflicts]);
+      const conflicts = await this.conflicts(tx, assetId, target, notInserted);
+      await this.insertQuarantine(tx, [...quarantine, ...conflicts]);
       return {
         inserted: insertedTimes.size,
         alreadyStored: notInserted.length - conflicts.length,
@@ -127,8 +221,8 @@ export class DrizzleCandleSink implements CandleSink {
   protected async insertCandles(
     tx: Transaction,
     assetId: string,
-    file: BulkFile,
-    stored: readonly StoredCandle[],
+    target: Target,
+    stored: readonly Incoming[],
   ): Promise<Set<number>> {
     const inserted = new Set<number>();
     for (const chunk of chunks(stored)) {
@@ -137,7 +231,7 @@ export class DrizzleCandleSink implements CandleSink {
         .values(
           chunk.map(({ candle, outlierChecked }) => ({
             assetId,
-            timeframe: file.interval,
+            timeframe: target.interval,
             openTimeMs: candle.openTimeMs,
             closeTimeMs: candle.closeTimeMs,
             open: candle.open.toFixed(),
@@ -151,7 +245,7 @@ export class DrizzleCandleSink implements CandleSink {
             tradeCount: BigInt(candle.tradeCount),
             isClosed: true,
             outlierChecked,
-            source: BULK_SOURCE,
+            source: target.source,
           })),
         )
         .onConflictDoNothing()
@@ -163,14 +257,14 @@ export class DrizzleCandleSink implements CandleSink {
 
   /**
    * Compares each candle that was already stored with the stored row. A
-   * difference quarantines the incoming line as `stored_conflict`; the stored
+   * difference quarantines the incoming row as `stored_conflict`; the stored
    * row is never changed, `outlier_checked` included.
    */
   protected async conflicts(
     tx: Transaction,
     assetId: string,
-    file: BulkFile,
-    notInserted: readonly StoredCandle[],
+    target: Target,
+    notInserted: readonly Incoming[],
   ): Promise<StoredQuarantine[]> {
     const found: StoredQuarantine[] = [];
     for (const chunk of chunks(notInserted)) {
@@ -180,7 +274,7 @@ export class DrizzleCandleSink implements CandleSink {
         .where(
           and(
             eq(candles.assetId, assetId),
-            eq(candles.timeframe, file.interval),
+            eq(candles.timeframe, target.interval),
             inArray(
               candles.openTimeMs,
               chunk.map(({ candle }) => candle.openTimeMs),
@@ -190,17 +284,13 @@ export class DrizzleCandleSink implements CandleSink {
       const byTime = new Map(
         storedRowsFound.map((row) => [row.openTimeMs, row]),
       );
-      for (const { candle, line } of chunk) {
+      for (const { candle, conflict } of chunk) {
         const row = byTime.get(candle.openTimeMs);
         if (row === undefined) {
           // Not inserted and not stored: the database changed under us.
           throw new Error('A candle was neither inserted nor stored');
         }
-        if (!sameMarketFields(row, candle)) {
-          found.push(
-            quarantineRow(file, line, 'stored_conflict', candle.openTimeMs),
-          );
-        }
+        if (!sameMarketFields(row, candle)) found.push(conflict());
       }
     }
     return found;

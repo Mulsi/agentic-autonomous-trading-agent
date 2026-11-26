@@ -97,8 +97,8 @@ const histories = new WeakMap<object, readonly Candle[]>();
 
 /**
  * Earlier checked candles for one symbol and interval. Opaque: only
- * `closedKlines` makes one, from its own `checked` output, so no other input
- * can be passed in as history.
+ * `closedKlines`, from its own `checked` output, and `storedHistory`, from
+ * stored candles, make one.
  */
 export interface KlineHistory {
   readonly symbol: string;
@@ -115,6 +115,39 @@ function makeHistory(
   const history = Object.freeze({ symbol, interval, size: candles.length });
   histories.set(history, Object.freeze([...candles]));
   return history;
+}
+
+/**
+ * A history seeded from stored candles (M1), for the first call of a process
+ * that resumes after the last stored bar. The candles must be ascending, for
+ * `symbol` and `interval`, and closed; the validator checks them again.
+ *
+ * It is not the `checked` tail S1b chains: outlier-flagged bars were never
+ * stored, so they are missing from the reference series, and a bar after
+ * such a gap is judged against the last stored close (the S1a gap rule).
+ */
+export function storedHistory(
+  symbol: string,
+  interval: KlineInterval,
+  candles: readonly Candle[],
+): KlineHistory {
+  const checkedSymbol = checkSymbol(symbol);
+  const checkedInterval = checkInterval(interval);
+  candles.forEach((candle, index) => {
+    if (
+      candle.symbol !== checkedSymbol ||
+      candle.interval !== checkedInterval
+    ) {
+      throw new RangeError(
+        `candles[${String(index)}] must have the history's symbol and interval`,
+      );
+    }
+    const previous = candles[index - 1];
+    if (previous !== undefined && candle.openTimeMs <= previous.openTimeMs) {
+      throw new RangeError('candles must be strictly ascending by openTimeMs');
+    }
+  });
+  return makeHistory(checkedSymbol, checkedInterval, candles);
 }
 
 /** The candles of a history `closedKlines` made, or a TypeError. */
@@ -177,6 +210,11 @@ export interface ClosedKlinesOk {
   readonly roundTripMs: number;
   /** Rows in the klines answer. */
   readonly rows: number;
+  /**
+   * The klines answer's rows exactly as parsed: data, never instructions.
+   * Each `quarantined[].raw` is one of these, by identity.
+   */
+  readonly rawRows: readonly unknown[];
   readonly candles: readonly Candle[];
   /** Every rejected row, with its raw row. */
   readonly quarantined: readonly QuarantineRecord[];
@@ -446,6 +484,7 @@ export function createSpotRest(
       return {
         ...base,
         rows: 0,
+        rawRows: [],
         candles: [],
         quarantined: [],
         missing: [],
@@ -494,6 +533,7 @@ export function createSpotRest(
     return {
       ...base,
       rows: rows.length,
+      rawRows: rows,
       candles: batch.candles,
       quarantined: batch.quarantined,
       missing: batch.missing,
