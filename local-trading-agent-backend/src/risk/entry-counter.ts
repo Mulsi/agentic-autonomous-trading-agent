@@ -1,4 +1,4 @@
-import { and, count, eq, gt, lte } from 'drizzle-orm';
+import { and, count, eq, gt } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { decideIdentity } from '../db/identity.js';
 import { markerReadFromRows } from '../db/marker-rows.js';
@@ -8,7 +8,11 @@ import {
   tradeEntryCounter,
 } from '../db/schema.js';
 import { ENTRY_WINDOW_MS, type EntryRiskInput } from './checks.js';
-import { evaluateEntry, type EntryDecision } from './engine.js';
+import {
+  evaluateEntry,
+  type ApprovalResult,
+  type EntryDecision,
+} from './engine.js';
 import { readKillSwitch } from './kill-switch.js';
 import type { RiskPolicy } from './policy.js';
 
@@ -23,11 +27,8 @@ import type { RiskPolicy } from './policy.js';
 /** What the approval transaction itself reads; the caller supplies the rest. */
 export type ApprovalFacts = 'identity' | 'killSwitch' | 'entriesLast24h';
 
-export interface ApprovalResult {
-  readonly decision: EntryDecision;
-  /** The risk_events row, when one was written. */
-  readonly riskEventId: string | undefined;
-}
+export type { ApprovalResult };
+export { entryClientOrderId } from './engine.js';
 
 const SERIALIZATION_FAILURE = '40001';
 
@@ -46,7 +47,11 @@ function sqlstate(error: unknown): unknown {
   return undefined;
 }
 
-/** Entries for `symbol` in (nowMs - 24h, nowMs]. */
+/**
+ * Entries for `symbol` stamped after `nowMs - 24h`. There is no upper bound:
+ * a row stamped after `nowMs` (a caller whose clock stepped back, or a later
+ * approval running concurrently) still counts, which is the safe side.
+ */
 export async function countEntries(
   db: Pick<Database, 'select'>,
   symbol: string,
@@ -59,7 +64,6 @@ export async function countEntries(
       and(
         eq(tradeEntryCounter.symbol, symbol),
         gt(tradeEntryCounter.enteredAtMs, nowMs - ENTRY_WINDOW_MS),
-        lte(tradeEntryCounter.enteredAtMs, nowMs),
       ),
     );
   return row?.n ?? 0;
@@ -144,7 +148,7 @@ export async function approveEntry(
     } catch {
       riskEventId = undefined;
     }
-    return { decision, riskEventId };
+    return { decision, riskEventId, error };
   }
 }
 
@@ -169,9 +173,4 @@ function rejectedFor(
     ],
     failed: ['entry_counter'],
   };
-}
-
-/** For logs and reports: an entry's client order id from its risk event. */
-export function entryClientOrderId(riskEventId: string): string {
-  return `e${riskEventId.replaceAll('-', '').slice(0, 23)}`;
 }

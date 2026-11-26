@@ -6,7 +6,11 @@ import {
   type ExitGeometry,
   type ExitReason,
 } from '../positions/exits.js';
-import type { EntryPlan } from '../risk/engine.js';
+import {
+  entryClientOrderId,
+  type ApprovalResult,
+  type EntryPlan,
+} from '../risk/engine.js';
 import {
   floorToStep,
   type LedgerStatus,
@@ -75,13 +79,42 @@ export type EntryExitGeometry = Pick<
   'atr1h' | 'trailAfterTp1AtrMultiple' | 'timeStopMs'
 >;
 
+/**
+ * An entry. The plan, symbol and client order id all come from a recorded
+ * approval (`approveEntry`): the id is derived from the risk event, so an
+ * entry cannot be opened without one, and the same approval opens at most
+ * one order.
+ */
 export interface OpenRequest {
+  readonly approval: ApprovalResult;
+  readonly geometry: EntryExitGeometry;
+  readonly stepSize: Decimal;
+}
+
+interface CheckedEntry {
   readonly clientOrderId: string;
   readonly symbol: string;
-  /** An approved plan from the risk engine (quantity and levels). */
   readonly plan: EntryPlan;
   readonly geometry: EntryExitGeometry;
   readonly stepSize: Decimal;
+}
+
+/** The entry an approval allows, or a RangeError. */
+function checkedEntry(request: OpenRequest): CheckedEntry {
+  const { decision, riskEventId } = request.approval;
+  if (!decision.approved || decision.plan === undefined) {
+    throw new RangeError('openPosition needs an approved plan');
+  }
+  if (riskEventId === undefined) {
+    throw new RangeError('openPosition needs a recorded risk event');
+  }
+  return {
+    clientOrderId: entryClientOrderId(riskEventId),
+    symbol: decision.symbol,
+    plan: decision.plan,
+    geometry: request.geometry,
+    stepSize: request.stepSize,
+  };
 }
 
 export interface ReconcileReport {
@@ -104,7 +137,7 @@ interface VenueOrder {
 }
 
 interface PendingEntry {
-  readonly request: OpenRequest;
+  readonly request: CheckedEntry;
 }
 
 export function utcDayStart(ms: number): number {
@@ -268,11 +301,21 @@ export class PaperBroker implements ExchangeAdapter {
 
   // --- ExchangeAdapter -----------------------------------------------------
 
+  /**
+   * Sells only. A buy is an entry, and entries go through `openPosition`
+   * with a recorded approval; the adapter path never skips the risk engine.
+   */
   async submitOrder(request: OrderRequest): Promise<Order> {
     const existing = this.orders.get(request.clientOrderId);
     if (existing !== undefined) return existing;
     checkRequest(request);
-    if (request.type === 'MARKET') return this.executeMarket(request);
+    if (request.side === 'BUY') {
+      throw new RangeError('entries go through openPosition with an approval');
+    }
+    if (request.positionId !== undefined) {
+      this.reconcileBeforeExit(request.positionId);
+    }
+    if (request.type === 'MARKET') return this.executeMarket(request, true);
     return Promise.resolve(this.placeResident(request));
   }
 
@@ -323,12 +366,10 @@ export class PaperBroker implements ExchangeAdapter {
    * broker refuses while entries are paused (UNKNOWN orders or an unclean
    * ledger), on top of the risk engine's own checks.
    */
-  async openPosition(request: OpenRequest): Promise<Order> {
+  async openPosition(openRequest: OpenRequest): Promise<Order> {
+    const request = checkedEntry(openRequest);
     const existing = this.orders.get(request.clientOrderId);
     if (existing !== undefined) return existing;
-    if (request.clientOrderId.length > 24) {
-      throw new RangeError('an entry clientOrderId is at most 24 characters');
-    }
     if (
       this.entriesPaused() ||
       this.positionFor(request.symbol) !== undefined
@@ -414,18 +455,23 @@ export class PaperBroker implements ExchangeAdapter {
    * Between bars: the live best bid against the resident stop and targets.
    * Also marks the position to the bid.
    */
-  onQuote(symbol: string, bid: Decimal, atMs: number): void {
-    const position = this.positionFor(symbol);
+  async onQuote(symbol: string, bid: Decimal, atMs: number): Promise<void> {
+    const found = this.positionFor(symbol);
     this.setMark(symbol, bid, atMs);
+    if (found === undefined) return;
+    this.reconcileBeforeExit(found.id);
+    const position = this.positionFor(symbol);
     if (position === undefined) return;
     if (bid.lessThanOrEqualTo(position.exit.stop)) {
+      const reason = position.exit.tp1Filled ? 'trail' : 'stop';
       const stop = this.resident(position.id, 's');
-      if (stop !== undefined) this.fillResident(stop, bid, true, atMs);
-      this.finishExit(
-        position.id,
-        position.exit.tp1Filled ? 'trail' : 'stop',
-        atMs,
-      );
+      if (stop === undefined) {
+        // No resident stop (cancelled by hand): sell at market instead.
+        await this.closePosition(position.id, reason, atMs);
+        return;
+      }
+      this.fillResident(stop, bid, true, atMs);
+      this.finishExit(position.id, reason, atMs);
       this.refreshLedger();
       return;
     }
@@ -470,6 +516,8 @@ export class PaperBroker implements ExchangeAdapter {
    * orders.
    */
   async onBar(symbol: string, bar: ExitBar): Promise<void> {
+    const found = this.positionFor(symbol);
+    if (found !== undefined) this.reconcileBeforeExit(found.id);
     const position = this.positionFor(symbol);
     if (position === undefined || bar.openTimeMs < position.exit.entryTimeMs) {
       return;
@@ -530,6 +578,9 @@ export class PaperBroker implements ExchangeAdapter {
     reason: string,
     atMs: number,
   ): Promise<Order | undefined> {
+    // Never a blind retry: an UNKNOWN order of this position is settled at
+    // the venue first, and only what is still held is sold.
+    this.reconcileBeforeExit(positionId);
     const position = this.positions.get(positionId);
     if (position === undefined || position.status !== 'OPEN') return undefined;
     const sequence = this.fills.length + this.orders.size;
@@ -559,6 +610,19 @@ export class PaperBroker implements ExchangeAdapter {
   }
 
   // --- Reconciliation ------------------------------------------------------
+
+  /**
+   * Master §30 before any exit: when the position has an UNKNOWN order, ask
+   * the venue first. Local and synchronous in paper, so it never delays the
+   * exit; it only stops an exit from selling what an UNKNOWN sell already
+   * sold.
+   */
+  private reconcileBeforeExit(positionId: string): void {
+    const unknown = [...this.orders.values()].some(
+      (o) => o.positionId === positionId && o.state === 'UNKNOWN',
+    );
+    if (unknown) this.reconcile();
+  }
 
   /**
    * Master §30: every UNKNOWN order is looked up at the venue and moved to
@@ -605,7 +669,12 @@ export class PaperBroker implements ExchangeAdapter {
     if (!exit && request.side === 'BUY' && this.entriesPaused()) {
       return this.move(order, 'REJECTED', 'normal', 'entries_paused');
     }
-    const quote = await this.deps.quotes.bookTicker(request.symbol);
+    let quote: Awaited<ReturnType<QuoteSource['bookTicker']>>;
+    try {
+      quote = await this.deps.quotes.bookTicker(request.symbol);
+    } catch {
+      quote = { status: 'UNKNOWN' };
+    }
     if (quote.status !== 'OK') {
       // Never sent: the price was unknown. Known FAILED, not UNKNOWN.
       return this.move(
@@ -620,12 +689,15 @@ export class PaperBroker implements ExchangeAdapter {
       request.side === 'BUY'
         ? quote.ask.times(slip.plus(1))
         : quote.bid.times(new Decimal(1).minus(slip));
-    // Master §21 "execution price valid": the live fill must still sit
-    // between the planned stop and TP1, or the plan no longer holds.
+    // Master §21 "execution price valid": the engine sized and checked the
+    // trade at `expectedEntryPrice`. A higher fill would carry more risk and
+    // less R:R than approved, so it is refused; a fill at or below the stop
+    // is refused too.
     const plan = this.pending.get(request.clientOrderId)?.request.plan;
     if (
       plan !== undefined &&
-      (!quote.ask.greaterThan(plan.stop) || !price.lessThan(plan.tp1))
+      (price.greaterThan(plan.expectedEntryPrice) ||
+        !quote.ask.greaterThan(plan.stop))
     ) {
       return this.move(
         this.mustGet(order.clientOrderId),

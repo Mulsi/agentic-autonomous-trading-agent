@@ -158,6 +158,53 @@ describe('the 48-entry counter', () => {
     }
   });
 
+  it('B1: an approval stamped later counts for a caller whose nowMs is earlier', async () => {
+    const symbol = 'SKEWUSDT';
+    await seed(
+      symbol,
+      Array.from({ length: 47 }, (_, i) => NOW_MS - 1000 - i),
+    );
+
+    const later = await approveEntry(
+      connection.db,
+      marker,
+      input(symbol, NOW_MS + 5_000),
+      POLICY,
+    );
+    expect(later.decision.approved).toBe(true);
+
+    const earlier = await approveEntry(
+      connection.db,
+      marker,
+      input(symbol, NOW_MS),
+      POLICY,
+    );
+    expect(earlier.decision.failed).toEqual(['entry_counter']);
+    expect(await countEntries(connection.db, symbol, NOW_MS)).toBe(48);
+  });
+
+  it('B1: two concurrent approvals at 47 with different nowMs: exactly one passes', async () => {
+    for (const symbol of ['SKEWAUSDT', 'SKEWBUSDT', 'SKEWCUSDT']) {
+      await seed(
+        symbol,
+        Array.from({ length: 47 }, (_, i) => NOW_MS - 1000 - i),
+      );
+
+      const results = await Promise.all([
+        approveEntry(
+          connection.db,
+          marker,
+          input(symbol, NOW_MS + 5_000),
+          POLICY,
+        ),
+        approveEntry(connection.db, marker, input(symbol, NOW_MS), POLICY),
+      ]);
+
+      expect(results.filter((r) => r.decision.approved)).toHaveLength(1);
+      expect(await countEntries(connection.db, symbol, NOW_MS)).toBe(48);
+    }
+  });
+
   it('survives a restart: a new connection reads the same count and still rejects', async () => {
     const symbol = 'RESTARTUSDT';
     await seed(

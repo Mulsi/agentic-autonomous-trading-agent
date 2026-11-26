@@ -423,7 +423,7 @@
     {
       "file": "local-trading-agent-backend/test/unit/risk/engine.spec.ts",
       "milestone": "M4",
-      "covers": "S7 risk engine: the passing fixture passes all 23 hard checks with the master §20 quantity; each check rejects on its own (table of mutations, including unverified candles: outlier_checked false, a quarantine row, only unjudged support); fast-check: any non-empty set of failures is rejected, and arbitrary inputs are approved only when every check ran and passed; UNKNOWN identity, data, order or regime rejects; the 24h window counts 23:59:59.999 and drops 24:00; 47 allows, 48 rejects; exits are approved with no checks",
+      "covers": "S7 risk engine: the passing fixture passes all 23 hard checks with the master §20 quantity; each check rejects on its own (table of mutations, including unverified candles: outlier_checked false, a quarantine row, only unjudged support); fast-check: any non-empty set of failures is rejected, and arbitrary inputs are approved only when every check ran and passed; UNKNOWN identity, data, order or regime rejects; the 24h window counts 23:59:59.999 and drops 24:00; 47 allows, 48 rejects; exits are approved with no checks; a future-stamped entry counts",
       "status": "passing"
     },
     {
@@ -435,7 +435,7 @@
     {
       "file": "local-trading-agent-backend/test/unit/execution/paper-broker.spec.ts",
       "milestone": "M4",
-      "covers": "S8 and S10: legal and illegal §29 transitions (fast-check: terminal states never move, UNKNOWN leaves only by reconciliation); entry to POSITION_ACTIVE with resident stop and targets; idempotent client order id; UNKNOWN entry blocks entries and recovers through reconcile() (executed and never seen); a ledger mismatch (cash, fills vs quantity) pauses entries but not exits; kill switch latches, blocks entries, flatten closes everything; with kill on, an UNKNOWN order and identity and data UNKNOWN, the resident stop, exits.ts on the bar (stop first, TP1 then time stop) and the three emergency rules all close the position",
+      "covers": "S8 and S10: legal and illegal §29 transitions (fast-check: terminal states never move, UNKNOWN leaves only by reconciliation); entry to POSITION_ACTIVE with resident stop and targets; idempotent client order id; UNKNOWN entry blocks entries and recovers through reconcile() (executed and never seen); a ledger mismatch (cash, fills vs quantity) pauses entries but not exits; kill switch latches, blocks entries, flatten closes everything; with kill on, an UNKNOWN order and identity and data UNKNOWN, the resident stop, exits.ts on the bar (stop first, TP1 then time stop) and the three emergency rules all close the position; round 2: an ask above the approved expected fill is refused (B2); submitOrder refuses buys and openPosition needs an approved, recorded approval; an UNKNOWN sell that executed is reconciled before the next exit and never sold twice (B3); flatten closes everything when the kill write fails and reports it (B4); one throwing quote never skips the other positions in tick()",
       "status": "passing"
     },
     {
@@ -447,7 +447,7 @@
     {
       "file": "local-trading-agent-backend/test/db/risk.db-spec.ts",
       "milestone": "M4",
-      "covers": "throwaway database: the 48-entry counter inside the SERIALIZABLE approval transaction at the 24h boundary (23:59:59.999 counts, 24:00 does not), two concurrent approvals at 47 for one asset pass exactly once (three rounds), the count survives a restart; one risk_events row per evaluation with every check; a wrong identity marker rejects; the kill switch latches across a restart, blocks approval, and resume clears it",
+      "covers": "throwaway database: the 48-entry counter inside the SERIALIZABLE approval transaction at the 24h boundary (23:59:59.999 counts, 24:00 does not), two concurrent approvals at 47 for one asset pass exactly once (three rounds), the count survives a restart; one risk_events row per evaluation with every check; a wrong identity marker rejects; the kill switch latches across a restart, blocks approval, and resume clears it; round 2 (B1): an entry stamped after the caller nowMs counts (sequential), and two concurrent approvals at 47 with different nowMs pass exactly once",
       "status": "passing"
     }
   ]

@@ -62,6 +62,33 @@ export interface EntryDecision {
   readonly plan?: EntryPlan;
 }
 
+/**
+ * An evaluation the approval transaction recorded (src/risk/entry-counter.ts).
+ * `riskEventId` is the `risk_events` row; it is undefined when nothing could
+ * be written, and such a result never opens a position.
+ */
+export interface ApprovalResult {
+  readonly decision: EntryDecision;
+  readonly riskEventId: string | undefined;
+  /** The database error behind a rejection, when there was one. */
+  readonly error?: unknown;
+}
+
+const RISK_EVENT_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * The entry's client order id, derived from its risk event: `e` plus 23 hex
+ * digits (24 characters, so resident and exit ids stay within 36). Throws on
+ * anything but a risk_events uuid.
+ */
+export function entryClientOrderId(riskEventId: string): string {
+  if (!RISK_EVENT_ID.test(riskEventId)) {
+    throw new RangeError('riskEventId must be a risk_events uuid');
+  }
+  return `e${riskEventId.replaceAll('-', '').slice(0, 23)}`;
+}
+
 export function evaluateEntry(
   input: EntryRiskInput,
   policy: RiskPolicy,

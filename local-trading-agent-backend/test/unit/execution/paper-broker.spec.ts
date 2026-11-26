@@ -15,7 +15,11 @@ import {
 import type { ExitBar } from '../../../src/positions/exits.js';
 import { PositionMonitor } from '../../../src/positions/monitor.js';
 import type { KillSwitchState } from '../../../src/risk/checks.js';
-import { evaluateEntry } from '../../../src/risk/engine.js';
+import {
+  entryClientOrderId,
+  evaluateEntry,
+  type EntryDecision,
+} from '../../../src/risk/engine.js';
 import {
   flatten,
   kill,
@@ -79,6 +83,28 @@ function world(): World {
   return { broker, quotes, clock };
 }
 
+/** A risk_events uuid per test label (`e1` -> 00000001-...). */
+function rid(label: string): string {
+  return `${label.slice(1).padStart(8, '0')}-0000-4000-8000-000000000000`;
+}
+
+/** The client order id the broker derives for a label's approval. */
+function cid(label: string): string {
+  return entryClientOrderId(rid(label));
+}
+
+function requestFrom(
+  decision: EntryDecision,
+  label: string,
+  geometry = GEOMETRY,
+): OpenRequest {
+  return {
+    approval: { decision, riskEventId: rid(label) },
+    geometry,
+    stepSize: new Decimal('0.001'),
+  };
+}
+
 /** Risk-approves and opens an entry on `symbol` at the fixture prices. */
 async function enter(
   w: World,
@@ -106,13 +132,7 @@ function entryRequest(
     POLICY,
   );
   if (decision.plan === undefined) throw new Error(decision.failed.join());
-  return {
-    clientOrderId: id,
-    symbol,
-    plan: decision.plan,
-    geometry,
-    stepSize: new Decimal('0.001'),
-  };
+  return requestFrom(decision, id, geometry);
 }
 
 function bar(
@@ -209,11 +229,11 @@ describe('idempotent client order ids', () => {
     const again = await w.broker.openPosition(request);
 
     expect(again).toBe(first);
-    expect(await w.broker.getFills('e1')).toHaveLength(1);
+    expect(await w.broker.getFills(cid('e1'))).toHaveLength(1);
     expect((await w.broker.getBalances()).cash.eq(cash)).toBe(true);
     expect(
       await w.broker.submitOrder({
-        clientOrderId: 'e1',
+        clientOrderId: cid('e1'),
         symbol: SYMBOL,
         side: 'BUY',
         type: 'MARKET',
@@ -240,23 +260,17 @@ describe('UNKNOWN blocks entries until reconcile() clears it', () => {
       ).failed,
     ).toContain('no_unknown_orders');
     const decision = evaluateEntry(passingInput({ symbol: 'SOLUSDT' }), POLICY);
-    const refused = await w.broker.openPosition({
-      clientOrderId: 'e2',
-      symbol: 'SOLUSDT',
-      plan: decision.plan!,
-      geometry: GEOMETRY,
-      stepSize: new Decimal('0.001'),
-    });
+    const refused = await w.broker.openPosition(requestFrom(decision, 'e2'));
     expect(refused.state).toBe('REJECTED');
     expect(refused.reason).toBe('entries_paused');
     // Resubmitting the UNKNOWN id is not a retry: the same order comes back.
     expect(await w.broker.openPosition(request)).toEqual(lost);
-    expect(await w.broker.getFills('e1')).toEqual([]);
+    expect(await w.broker.getFills(cid('e1'))).toEqual([]);
 
     const report = w.broker.reconcile();
 
     expect(report.resolved).toEqual([
-      { clientOrderId: 'e1', to: 'POSITION_ACTIVE' },
+      { clientOrderId: cid('e1'), to: 'POSITION_ACTIVE' },
     ]);
     expect(report.ledger.clean).toBe(true);
     expect(w.broker.entriesPaused()).toBe(false);
@@ -270,7 +284,7 @@ describe('UNKNOWN blocks entries until reconcile() clears it', () => {
     await enter(w, 'e1');
 
     expect(w.broker.reconcile().resolved).toEqual([
-      { clientOrderId: 'e1', to: 'FAILED' },
+      { clientOrderId: cid('e1'), to: 'FAILED' },
     ]);
     expect(w.broker.openPositions()).toEqual([]);
     expect((await w.broker.getBalances()).cash.toFixed()).toBe('10000');
@@ -297,17 +311,11 @@ describe('a ledger mismatch pauses entries', () => {
       ).failed,
     ).toContain('reconciliation');
     const decision = evaluateEntry(passingInput({ symbol: 'SOLUSDT' }), POLICY);
-    const refused = await tampered.openPosition({
-      clientOrderId: 'e2',
-      symbol: 'SOLUSDT',
-      plan: decision.plan!,
-      geometry: GEOMETRY,
-      stepSize: new Decimal('0.001'),
-    });
+    const refused = await tampered.openPosition(requestFrom(decision, 'e2'));
     expect(refused.reason).toBe('entries_paused');
 
     // Exits are not paused.
-    tampered.onQuote(SYMBOL, new Decimal('95'), NOW_MS + MIN);
+    await tampered.onQuote(SYMBOL, new Decimal('95'), NOW_MS + MIN);
     expect(tampered.openPositions()).toEqual([]);
   });
 
@@ -359,9 +367,10 @@ describe('the kill switch', () => {
     await enter(w, 'e2', 'SOLUSDT');
     const store = new MemoryKillSwitch();
 
-    const closed = await flatten(store, w.broker, 'operator', NOW_MS + MIN);
+    const report = await flatten(store, w.broker, 'operator', NOW_MS + MIN);
 
-    expect(closed.map((o) => o?.state)).toEqual(['FILLED', 'FILLED']);
+    expect(report.killEngaged).toBe(true);
+    expect(report.closed.map((o) => o?.state)).toEqual(['FILLED', 'FILLED']);
     expect(w.broker.openPositions()).toEqual([]);
     expect(await w.broker.getOpenOrders()).toEqual([]);
     expect((await store.read()).status).toBe('ENGAGED');
@@ -407,7 +416,9 @@ describe('exits are allowed while the kill switch is on, data is UNKNOWN or the 
     await h.monitor.tick();
 
     expect(h.broker.openPositions()).toEqual([]);
-    const position = h.broker.snapshot().positions.find((p) => p.id === 'e1');
+    const position = h.broker
+      .snapshot()
+      .positions.find((p) => p.id === cid('e1'));
     expect(position?.closeReason).toBe('stop');
   });
 
@@ -453,5 +464,126 @@ describe('exits are allowed while the kill switch is on, data is UNKNOWN or the 
 
     expect(h.broker.openPositions()).toEqual([]);
     expect(h.broker.snapshot().positions[0]?.closeReason).toBe(reason);
+  });
+});
+
+describe('round 2: entries only at the approved price, through a recorded approval', () => {
+  it('B2: an ask that rose after approval is refused, and nothing fills', async () => {
+    const w = world();
+    const request = entryRequest(w, 'e1');
+    w.quotes.set(SYMBOL, '100', '100.01');
+
+    const order = await w.broker.openPosition(request);
+
+    expect(order.state).toBe('REJECTED');
+    expect(order.reason).toBe('price_moved');
+    expect(await w.broker.getFills()).toEqual([]);
+    expect((await w.broker.getBalances()).cash.toFixed()).toBe('10000');
+    expect(w.broker.openPositions()).toEqual([]);
+  });
+
+  it('submitOrder refuses a buy, and openPosition refuses an unapproved or unrecorded plan', async () => {
+    const w = world();
+    const rejected = evaluateEntry(
+      passingInput({ entriesLast24h: 48 }),
+      POLICY,
+    );
+    const approved = evaluateEntry(passingInput(), POLICY);
+
+    await expect(
+      w.broker.submitOrder({
+        clientOrderId: 'buy1',
+        symbol: SYMBOL,
+        side: 'BUY',
+        type: 'MARKET',
+        quantity: new Decimal('1'),
+      }),
+    ).rejects.toThrow('openPosition');
+    await expect(
+      w.broker.openPosition(requestFrom(rejected, 'e1')),
+    ).rejects.toThrow('approved plan');
+    await expect(
+      w.broker.openPosition({
+        ...requestFrom(approved, 'e1'),
+        approval: { decision: approved, riskEventId: undefined },
+      }),
+    ).rejects.toThrow('recorded risk event');
+    expect(await w.broker.getFills()).toEqual([]);
+  });
+});
+
+describe('round 2: exits reconcile an UNKNOWN order first and never sell twice', () => {
+  it('B3: an UNKNOWN sell that executed is settled, not re-sent', async () => {
+    const w = world();
+    await enter(w, 'e1');
+    const monitor = new PositionMonitor({
+      broker: w.broker,
+      quotes: w.quotes,
+      thresholds: THRESHOLDS,
+      clock: w.clock.read,
+    });
+    w.clock.nowMs += 31 * MIN;
+    w.broker.injectUnknownOnNextMarketOrder('executed');
+
+    await monitor.tick();
+    expect(w.broker.unknownOrderCount()).toBe(1);
+    expect(w.broker.positionFor(SYMBOL)?.quantity.toFixed()).toBe('6.172');
+
+    await monitor.tick();
+    await w.broker.onQuote(SYMBOL, new Decimal('90'), w.clock.nowMs);
+    w.broker.reconcile();
+
+    const sells = (await w.broker.getFills()).filter((f) => f.side === 'SELL');
+    expect(sells).toHaveLength(1);
+    expect(sells[0]?.quantity.toFixed()).toBe('6.172');
+    const position = w.broker.snapshot().positions[0];
+    expect(position?.status).toBe('CLOSED');
+    expect(position?.quantity.isZero()).toBe(true);
+    expect(w.broker.unknownOrderCount()).toBe(0);
+    expect(w.broker.ledgerStatus()).toEqual({ clean: true, problems: [] });
+  });
+});
+
+describe('round 2: flatten and the monitor keep exiting through failures', () => {
+  it('B4: flatten closes every position when the kill switch write fails, and reports it', async () => {
+    const w = world();
+    await enter(w, 'e1');
+    await enter(w, 'e2', 'SOLUSDT');
+    const broken: KillSwitchStore = {
+      read: () => Promise.resolve({ status: 'OFF' }),
+      write: () => Promise.reject(new Error('database down')),
+    };
+
+    const report = await flatten(broken, w.broker, 'operator', NOW_MS + MIN);
+
+    expect(report.killEngaged).toBe(false);
+    expect(report.killError).toBeInstanceOf(Error);
+    expect(report.closed.map((o) => o?.state)).toEqual(['FILLED', 'FILLED']);
+    expect(w.broker.openPositions()).toEqual([]);
+  });
+
+  it('one throwing quote does not skip the exits of the other positions', async () => {
+    const w = world();
+    await enter(w, 'e1');
+    await enter(w, 'e2', 'SOLUSDT');
+    const throwing = {
+      bookTicker: (symbol: string) =>
+        symbol === SYMBOL
+          ? Promise.reject(new Error('weights.bookTicker is not configured'))
+          : w.quotes.bookTicker(symbol),
+    };
+    const monitor = new PositionMonitor({
+      broker: w.broker,
+      quotes: throwing,
+      thresholds: THRESHOLDS,
+      clock: w.clock.read,
+    });
+    w.quotes.set('SOLUSDT', '95.9', '96');
+
+    const report = await monitor.tick();
+
+    expect(report.errors.map((e) => e.positionId)).toEqual([cid('e1')]);
+    expect(w.broker.positionFor('SOLUSDT')).toBeUndefined();
+    expect(w.broker.positionFor(SYMBOL)).toBeDefined();
   });
 });

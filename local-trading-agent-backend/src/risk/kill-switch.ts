@@ -51,15 +51,40 @@ export interface Flattenable {
   flatten(atMs: number): Promise<readonly (Order | undefined)[]>;
 }
 
-/** Kill with flatten: engage the latch first, then close everything. */
+export interface FlattenReport {
+  /** One close result per position that was open. */
+  readonly closed: readonly (Order | undefined)[];
+  /** Whether the latch was written. */
+  readonly killEngaged: boolean;
+  /** Why it was not, when it was not. */
+  readonly killError?: unknown;
+}
+
+/**
+ * Kill with flatten. The latch is tried first, but the positions close
+ * whatever happened to it: a database outage, when the write fails, is when
+ * flatten matters most, and exits are never blocked. With the database down
+ * every entry approval is already refused. A failed kill is reported, never
+ * swallowed.
+ */
 export async function flatten(
   store: KillSwitchStore,
   broker: Flattenable,
   reason: string,
   atMs: number,
-): Promise<readonly (Order | undefined)[]> {
-  await kill(store, reason, atMs);
-  return broker.flatten(atMs);
+): Promise<FlattenReport> {
+  let killError: unknown;
+  let killEngaged = false;
+  try {
+    await kill(store, reason, atMs);
+    killEngaged = true;
+  } catch (error) {
+    killError = error;
+  }
+  const closed = await broker.flatten(atMs);
+  return killEngaged
+    ? { closed, killEngaged }
+    : { closed, killEngaged, killError };
 }
 
 /** The stored state. No row is OFF; see the schema comment. */
@@ -78,13 +103,19 @@ export async function readKillSwitch(
 }
 
 export class DrizzleKillSwitchStore implements KillSwitchStore {
+  /** The error behind the last UNKNOWN read, for the caller to log. */
+  lastReadError: unknown;
+
   constructor(private readonly db: Database) {}
 
   /** A failed read is UNKNOWN, which blocks entries. */
   async read(): Promise<KillSwitchState> {
     try {
-      return await readKillSwitch(this.db);
-    } catch {
+      const state = await readKillSwitch(this.db);
+      this.lastReadError = undefined;
+      return state;
+    } catch (error) {
+      this.lastReadError = error;
       return { status: 'UNKNOWN' };
     }
   }

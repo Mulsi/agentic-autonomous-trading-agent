@@ -395,6 +395,8 @@ describe('the rolling 24h entry window (master §22)', () => {
       1,
     );
     expect(countEntriesInWindow([NOW_MS - ENTRY_WINDOW_MS], NOW_MS)).toBe(0);
+    // Round 2 (B1): an entry stamped after nowMs still counts.
+    expect(countEntriesInWindow([NOW_MS + 5_000], NOW_MS)).toBe(1);
   });
 
   it('47 entries allow one more; 48 reject', () => {

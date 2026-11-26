@@ -144,14 +144,16 @@ export function floorToStep(value: Decimal, step: Decimal): Decimal {
 
 /**
  * Master §22: entries strictly after `nowMs - 24h` count. An entry exactly
- * 24 hours old has left the window; one 23:59:59.999 old has not.
+ * 24 hours old has left the window; one 23:59:59.999 old has not. An entry
+ * stamped after `nowMs` counts too (no upper bound), so a caller whose clock
+ * runs behind can never see fewer entries than were made.
  */
 export function countEntriesInWindow(
   enteredAtMs: readonly number[],
   nowMs: number,
 ): number {
   const from = nowMs - ENTRY_WINDOW_MS;
-  return enteredAtMs.filter((at) => at > from && at <= nowMs).length;
+  return enteredAtMs.filter((at) => at > from).length;
 }
 
 /** The prices an entry would use: the expected fill and tick-rounded levels. */

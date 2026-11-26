@@ -1,3 +1,4 @@
+import type { PaperPosition } from '../execution/ledger.js';
 import type { PaperBroker, QuoteSource } from '../execution/paper-broker.js';
 import { MARKET_REFERENCE_SYMBOL } from '../regime/regime.js';
 import { spreadBps } from '../risk/checks.js';
@@ -70,6 +71,12 @@ export interface ExitAction {
   readonly filled: boolean;
 }
 
+export interface TickReport {
+  readonly actions: readonly ExitAction[];
+  /** Positions whose check threw this tick; the others still ran. */
+  readonly errors: readonly { positionId: string; error: unknown }[];
+}
+
 export class PositionMonitor {
   private readonly lastBarCloseMs = new Map<string, number>();
   private readonly thresholds: EmergencyThresholds;
@@ -110,36 +117,42 @@ export class PositionMonitor {
   /**
    * One between-bar check of every open position: stale data, then the
    * live quote for a spread blowout, then the resident stop and targets.
+   * Each position is checked on its own: an error on one (a throwing quote,
+   * say) is reported and never skips the exits of the others.
    */
-  async tick(): Promise<ExitAction[]> {
+  async tick(): Promise<TickReport> {
     const now = this.deps.clock();
     const actions: ExitAction[] = [];
+    const errors: { positionId: string; error: unknown }[] = [];
     for (const position of this.deps.broker.openPositions()) {
-      const lastData =
-        this.lastBarCloseMs.get(position.symbol) ?? position.openedAtMs;
-      if (now - lastData > this.thresholds.staleDataMs) {
-        actions.push(
-          await this.close(
-            position.id,
-            position.symbol,
-            'emergency_stale_data',
-          ),
-        );
-        continue;
+      try {
+        const action = await this.checkPosition(position, now);
+        if (action !== undefined) actions.push(action);
+      } catch (error) {
+        errors.push({ positionId: position.id, error });
       }
-      const quote = await this.deps.quotes.bookTicker(position.symbol);
-      if (quote.status !== 'OK') continue;
-      if (
-        spreadBps(quote).greaterThanOrEqualTo(this.thresholds.spreadBlowoutBps)
-      ) {
-        actions.push(
-          await this.close(position.id, position.symbol, 'emergency_spread'),
-        );
-        continue;
-      }
-      this.deps.broker.onQuote(position.symbol, quote.bid, now);
     }
-    return actions;
+    return { actions, errors };
+  }
+
+  private async checkPosition(
+    position: PaperPosition,
+    now: number,
+  ): Promise<ExitAction | undefined> {
+    const lastData =
+      this.lastBarCloseMs.get(position.symbol) ?? position.openedAtMs;
+    if (now - lastData > this.thresholds.staleDataMs) {
+      return this.close(position.id, position.symbol, 'emergency_stale_data');
+    }
+    const quote = await this.deps.quotes.bookTicker(position.symbol);
+    if (quote.status !== 'OK') return undefined;
+    if (
+      spreadBps(quote).greaterThanOrEqualTo(this.thresholds.spreadBlowoutBps)
+    ) {
+      return this.close(position.id, position.symbol, 'emergency_spread');
+    }
+    await this.deps.broker.onQuote(position.symbol, quote.bid, now);
+    return undefined;
   }
 
   /** Runs `tick` every `intervalMs` until `stop`. Errors go to `onError`. */
@@ -153,6 +166,9 @@ export class PositionMonitor {
       if (running) return;
       running = true;
       this.tick()
+        .then((report) => {
+          for (const failure of report.errors) onError(failure.error);
+        })
         .catch(onError)
         .finally(() => {
           running = false;
