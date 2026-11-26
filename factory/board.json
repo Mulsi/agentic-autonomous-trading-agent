@@ -334,7 +334,7 @@
       "gate": "pending",
       "needsHuman": true,
       "reason": "lean mode; safety milestone; migration needs human",
-      "builder": "",
+      "builder": "ab8e34ee562bd7667",
       "updatedAt": "2026-11-26T18:00:09Z"
     }
   ]
