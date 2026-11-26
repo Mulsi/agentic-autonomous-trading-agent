@@ -13,8 +13,8 @@ The human asked for a fast route to a running paper trader with minimal token us
 
 - [x] M1 Live data loop: a REST poller for closed 15m and 1h bars across the D3 universe on exchange time, storing through the S1b candle store, plus a universe backfill command over the S1b loader. The 2022 backfill run needs the human's download approval and outlier values.
 - [x] M2 Features and signals: the S2a indicators needed by the §6 catalogue, the minimal S2b structure (swings, higher low, BOS), S3 market and asset regime, S4 signal registry with the D5 gate, and S5 `trend_continuation` with the scanner. Flow (`taker_buy_pressure` from kline taker volume) and context (`breadth_supportive`) give the second group; the derivatives signals wait for S1b2/S1c2. All pure functions (D13).
-- [ ] M3 Replay and stats: S6a replay and fill model over the stored history, then S6b `strategy_stats` and EV by code with the D14 window filter. Produces the first performance report.
-- [ ] M4 Risk and paper execution (human): S7a `RISK_POLICY.yaml` with the §8 provisional values and hard checks, S7b 48-entry counter and kill switch, S8 paper broker with resident stops and targets, and S10a deterministic exits. Focused safety tests and one review.
+- [x] M3 Replay and stats: S6a replay and fill model over the stored history, then S6b `strategy_stats` and EV by code with the D14 window filter. Produces the first performance report.
+- [x] M4 Risk and paper execution (human): S7a `RISK_POLICY.yaml` with the §8 provisional values and hard checks, S7b 48-entry counter and kill switch, S8 paper broker with resident stops and targets, and S10a deterministic exits. Focused safety tests and one review.
 - [ ] M5 Claude decisions (human): S9a `DecisionProvider` with the CLI lockdown flags, snapshot builder, D14 window guard, nightly caps and WAIT on any error. Focused tests on the window guard and WAIT, plus one review.
 - [ ] M6 Run it: a `trader run` loop (poll, features, signals, gate, Claude in the window, risk, paper broker, exits), a daily report, and the `launchd` job (S11 minimal).
 

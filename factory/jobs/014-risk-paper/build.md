@@ -1,6 +1,6 @@
 # Build: 014-risk-paper (M4, lean mode)
 
-Branch `factory/014-risk-paper`, commit `ba3d1fe` (plus the e2e note below).
+Branch `factory/014-risk-paper`, commit `ba3d1fe`.
 
 ## What changed
 
@@ -84,7 +84,8 @@ Unverified candles (`outlier_checked = false`, a quarantine row, only unjudged s
 
 - `pnpm test`: 62 files, 2139 passed. `pnpm lint` and `pnpm build` are clean.
 - `pnpm test:db`: 11 files, 104 passed, against 127.0.0.1:55432 on `trader_test_*` only.
-- `pnpm test:e2e`: one failure on the first run. My new "Risk policy loaded" log line had a `mode` field, which the "one startup line" filter also matched. I renamed the field to `policyMode`. The rerun could not reach Postgres (ECONNREFUSED on 55432; the server went down while I worked, and I did not touch Docker). See the e2e note at the end.
+- `pnpm test:e2e`: 2 files, 41 passed. On the first run one test failed: my new "Risk policy loaded" log line had a `mode` field, which the "one startup line" filter also matched. I renamed the field to `policyMode`. Postgres on 55432 was down for about ten minutes during the run; I waited for it and did not touch Docker.
+- After it came back, `pnpm test:db` passed again: 104 tests.
 
 ## For the reviewer
 
@@ -98,3 +99,43 @@ Unverified candles (`outlier_checked = false`, a quarantine row, only unjudged s
 - `paper-store.ts` reads `side`, `type` and `state` with `as` casts. The DB check constraints guarantee the values.
 - `positions.id` is the entry `client_order_id`, at most 24 characters, so resident and exit ids stay within Binance's 36.
 - I did not touch `src/strategy/evaluate.ts` or `src/stats/replay.ts`.
+
+## Round 2
+
+I fixed every CHANGES item from `round-1/review-risk.md`. I did not disagree with any of them.
+
+- **B1, the 48 counter.** The upper bound is gone, both in SQL (`countEntries`) and in `countEntriesInWindow`. Every row with `entered_at_ms > nowMs - 24h` counts, so a row stamped after the caller's `nowMs` counts too.
+  - New db tests in `test/db/risk.db-spec.ts`. In the sequential test, 47 seeded entries, then an approval at T+5s, then an evaluation at T: the second is rejected, leaving 48. In the concurrent test, two approvals at 47 with `nowMs` T and T+5s run three times; each time exactly one passes, leaving 48.
+  - The pure test in `engine.spec.ts` adds a future-stamped row.
+- **B2, the fill price.** The broker refuses an entry fill (`price_moved`) when ask + slippage is above the approved `plan.expectedEntryPrice`, or when the ask is not above the stop.
+  - Test: the ask moves from 100 to 100.01 between `evaluateEntry` and `openPosition`. The order is REJECTED, with no fill and cash unchanged.
+- **B3, UNKNOWN exits.** `reconcileBeforeExit` runs `reconcile()` when a position has an UNKNOWN order. It runs before `closePosition`, `onQuote` (resident fills), `onBar` and a `submitOrder` sell. Only what is still held is then sold, and nothing is re-sent.
+  - Test: an injected `executed` UNKNOWN emergency sell, then a second `tick()`, a stop-level quote and `reconcile()`. The result is one sell of 6.172, the position CLOSED with quantity 0, no UNKNOWN left, and a clean ledger.
+- **B4, flatten.** `flatten` tries `kill`, calls `broker.flatten` whatever happened, and returns `{closed, killEngaged, killError?}`.
+  - Test: a store whose `write` throws still closes both positions, and the report carries the error.
+- **Engine-bypass paths.**
+  - `submitOrder` throws on any BUY: entries go only through `openPosition`.
+  - `OpenRequest` is now `{approval: ApprovalResult, geometry, stepSize}`. The broker requires `decision.approved`, a plan, and a recorded `riskEventId`. The client order id is always `entryClientOrderId(riskEventId)`, which has moved to the pure `engine.ts`.
+  - Tests cover all three refusals.
+  - The broker cannot check that the `risk_events` row really exists; it checks the shape and derives the id from it. M6 must pass the result of `approveEntry` unchanged.
+- **Monitor `tick()`.** Each position is checked inside its own try/catch. `tick()` now returns `{actions, errors}`, and `start()` passes each error to `onError`.
+  - Test: the quote for one position throws, and the other position's stop still fills.
+- **Cheap non-blocking items also done:**
+  - A throwing `bookTicker` inside the broker now ends as FAILED `no_quote` instead of leaving the order in SUBMITTING.
+  - `onQuote` is now async and falls back to a market close when there is no resident stop.
+  - `approveEntry` returns the DB `error` with the rejection.
+  - `DrizzleKillSwitchStore` keeps the cause of an UNKNOWN read in `lastReadError`.
+- **Left for M6, as the review lists:**
+  - Seed the stale-data map from stored bars after a restart.
+  - Run entry approvals one at a time across assets.
+  - Seed the kill-switch row.
+  - Build the broker costs from the policy.
+  - Auto-kill on reconciliation failure.
+
+Gates, round 2:
+- `pnpm test`: 2144 passed.
+- `pnpm lint` and `pnpm build`: clean.
+- `pnpm test:db`: 106 passed.
+- `pnpm test:e2e`: 41 passed.
+
+All runs used only `trader_test_*` databases. I did not touch `src/strategy/evaluate.ts` or `src/stats/replay.ts`.

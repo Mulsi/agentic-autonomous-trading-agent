@@ -302,15 +302,26 @@
       "id": "014-risk-paper",
       "title": "M4 Risk engine and paper execution",
       "branch": "factory/014-risk-paper",
-      "stage": "build",
-      "round": 1,
+      "stage": "merged",
+      "round": 2,
       "maxRounds": 2,
-      "rounds": [],
+      "rounds": [
+        {
+          "reviews": {
+            "risk": "CHANGES"
+          }
+        },
+        {
+          "reviews": {
+            "risk": "PASS"
+          }
+        }
+      ],
       "gate": "pending",
-      "needsHuman": true,
-      "reason": "lean mode; safety milestone; migration needs human",
+      "needsHuman": false,
+      "reason": "migration 0006 and yaml approved by the human",
       "builder": "a338405b95f2b1707",
-      "updatedAt": "2026-11-26T15:59:32Z"
+      "updatedAt": "2026-11-26T17:59:38Z"
     }
   ]
 }
