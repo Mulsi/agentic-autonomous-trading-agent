@@ -1,0 +1,9 @@
+{
+  "emergency": {
+    "btcBarDropFraction": "0.03",
+    "spreadBlowoutBps": "50",
+    "staleDataMs": 600000
+  },
+  "positionTickMs": 60000,
+  "liveStrategyVersion": "trend_continuation-m2-2"
+}

@@ -16,7 +16,7 @@ The human asked for a fast route to a running paper trader with minimal token us
 - [x] M3 Replay and stats: S6a replay and fill model over the stored history, then S6b `strategy_stats` and EV by code with the D14 window filter. Produces the first performance report.
 - [x] M4 Risk and paper execution (human): S7a `RISK_POLICY.yaml` with the §8 provisional values and hard checks, S7b 48-entry counter and kill switch, S8 paper broker with resident stops and targets, and S10a deterministic exits. Focused safety tests and one review.
 - [x] M5 Claude decisions (human): S9a `DecisionProvider` with the CLI lockdown flags, snapshot builder, D14 window guard, nightly caps and WAIT on any error. Focused tests on the window guard and WAIT, plus one review.
-- [ ] M6 Run it: a `trader run` loop (poll, features, signals, gate, Claude in the window, risk, paper broker, exits), a daily report, and the `launchd` job (S11 minimal).
+- [x] M6 Run it: a `trader run` loop (poll, features, signals, gate, Claude in the window, risk, paper broker, exits), a daily report, and the `launchd` job (S11 minimal).
 
 Deferred until after M6: S1d WebSocket, S1b2/S1c2 derivatives, S1e liquidity, S2c, S9b, S10b, S12, and the S0 follow-ups.
 

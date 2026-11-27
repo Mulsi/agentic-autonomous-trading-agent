@@ -361,30 +361,30 @@
       "id": "018-run-loop",
       "title": "M6 Run loop, CLI, daily report, launchd",
       "branch": "factory/018-run-loop",
-      "stage": "spec",
+      "stage": "merged",
       "round": 0,
       "maxRounds": 1,
       "rounds": [],
-      "gate": "pending",
+      "gate": "skipped (lean)",
       "needsHuman": true,
       "reason": "lean mode; waits for M5 merge",
       "builder": "ad58abbed54a5e406",
-      "updatedAt": "2026-11-26T18:17:57Z"
+      "updatedAt": "2026-11-27T22:42:58Z"
     },
     {
       "id": "018-run-loop",
       "title": "M6 Run loop and trader CLI",
       "branch": "factory/018-run-loop",
-      "stage": "build",
+      "stage": "merged",
       "round": 1,
       "maxRounds": 1,
       "rounds": [],
-      "gate": "pending",
+      "gate": "skipped (lean)",
       "needsHuman": false,
       "reason": "",
       "builder": "ad58abbed54a5e406",
-      "updatedAt": "2026-11-26T20:00:48Z"
+      "updatedAt": "2026-11-27T22:42:58Z"
     }
   ],
-  "updatedAt": "2026-11-26T20:00:48Z"
+  "updatedAt": "2026-11-27T22:42:58Z"
 }
