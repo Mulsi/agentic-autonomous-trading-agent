@@ -106,7 +106,11 @@ describe('the data frame (M5 review, fixed in M6)', () => {
       breadth: undefined,
       thesisHealth: 'HEALTHY',
       earlier: [
-        { atMs: Date.UTC(2026, 9, 2, 19, 0, 0), decision: 'HOLD', reason: hostile },
+        {
+          atMs: Date.UTC(2026, 9, 2, 19, 0, 0),
+          decision: 'HOLD',
+          reason: hostile,
+        },
       ],
       health: {
         asset: 'OK',

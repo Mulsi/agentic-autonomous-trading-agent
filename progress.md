@@ -95,6 +95,10 @@ S1a added the first market-data code: pure TypeScript with no Nest, database, ne
   - No `UNKNOWN` and no thrown error carries body text or a header value, and the REST files log nothing (Rule 11).
   - `src/rest-smoke.ts`, built to `dist/rest-smoke.js`, is the one real check: two calls, three GETs, one JSON line with counts, times, statuses and request paths. Every option is a required flag. It boots no Nest context and reads no settings or environment. It has no `package.json` script.
 
+### Run loop (M6)
+
+`pnpm trader run | status | kill [--flatten] | resume | report [--date D]` (`src/trader.ts`, built to `dist/trader.js`). The loop (`src/trader/loop.ts`, no Nest or DB) wakes at each 15m close plus `closeDelayMs`: poll (M1), bar exits for held assets and the BTC emergency bar, reconcile (a mismatch engages the kill switch), save; then `evaluateAt`, and per candidate in sequence EV from the stats, the M5 guard (WAIT outside the D14 window, no process), and only on BUY `approveEntry` and `openPosition` with the approval unchanged. Every `positionTickMs` the monitor tick runs, plus a pending `kill --flatten`, the nightly preflight at window open and the daily report at 08:05 Europe/Ljubljana. One run at a time through a Postgres advisory lock. Events go to `trader_events` (migration 0008); the report and status read the database only. Emergency thresholds, the tick and the live strategy version come from `config/trading.json` (the example has `SET_ME`; placeholders refuse the start). `ops/` has the launchd example and its README; nothing is installed.
+
 ### Research
 
 `research/` at the repo root is the Python skeleton (D13): `pyproject.toml` for uv with Python 3.12 and no dependencies, `.python-version`, `uv.lock`, `notebooks/` and `reports/`. It is offline only and stays out of every TypeScript script, config and `make` target. `research/README.md` states the boundary, and says research connects only as `research_reader`, never as `trader`.

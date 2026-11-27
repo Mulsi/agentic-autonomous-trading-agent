@@ -179,7 +179,7 @@ export function envelope(
   });
 }
 
-const STATS: SnapshotStatsRow[] = [
+export const STATS: SnapshotStatsRow[] = [
   {
     strategyVersion: STRATEGY_VERSION,
     split: 'train',

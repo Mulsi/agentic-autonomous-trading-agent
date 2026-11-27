@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Example launchd agent for the paper trader (M6). NOT installed by the
+  build. Copy it, replace every __PLACEHOLDER__, and install it by hand:
+  see ops/README.md.
+
+  It runs `pnpm trader run` from the app folder. `caffeinate -i -w <pid>`
+  keeps the Mac from idle-sleeping exactly as long as that process lives.
+  KeepAlive restarts the trader if it exits; ThrottleInterval spaces the
+  restarts, so a refused start (bad config, another run holding the lock)
+  does not spin.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.local.trader</string>
+
+  <key>WorkingDirectory</key>
+  <string>__REPO__/local-trading-agent-backend</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-c</string>
+    <string>/usr/bin/caffeinate -i -w $$ &amp; exec pnpm trader run</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- The folders holding node and pnpm (Node 26) and the claude CLI,
+         then the system paths. -->
+    <key>PATH</key>
+    <string>__NODE_BIN_DIR__:__CLAUDE_BIN_DIR__:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>60</integer>
+  <!-- SIGTERM first; the loop saves the paper state and releases its lock. -->
+  <key>ExitTimeOut</key>
+  <integer>30</integer>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/trader/trader.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/trader/trader.err.log</string>
+</dict>
+</plist>
