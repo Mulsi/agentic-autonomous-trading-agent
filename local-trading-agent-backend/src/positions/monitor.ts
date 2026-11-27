@@ -32,7 +32,11 @@ export interface EmergencyThresholds {
   readonly btcBarDrawdownPct: Decimal;
   /** Held-asset spread, in basis points of the mid. */
   readonly spreadBlowoutBps: Decimal;
-  /** Time since the held asset's last closed bar. */
+  /**
+   * Time since the held asset's last fresh price: its last closed bar, or
+   * the last OK live quote the monitor read for it (M6: a 15m bar alone is
+   * older than a 10-minute threshold for most of every bar).
+   */
   readonly staleDataMs: number;
 }
 
@@ -79,6 +83,8 @@ export interface TickReport {
 
 export class PositionMonitor {
   private readonly lastBarCloseMs = new Map<string, number>();
+  /** When the last OK quote for each symbol arrived (the monitor's clock). */
+  private readonly lastQuoteMs = new Map<string, number>();
   private readonly thresholds: EmergencyThresholds;
   private timer: ReturnType<typeof setInterval> | undefined;
 
@@ -139,13 +145,16 @@ export class PositionMonitor {
     position: PaperPosition,
     now: number,
   ): Promise<ExitAction | undefined> {
-    const lastData =
-      this.lastBarCloseMs.get(position.symbol) ?? position.openedAtMs;
+    const lastData = Math.max(
+      this.lastBarCloseMs.get(position.symbol) ?? position.openedAtMs,
+      this.lastQuoteMs.get(position.symbol) ?? Number.NEGATIVE_INFINITY,
+    );
     if (now - lastData > this.thresholds.staleDataMs) {
       return this.close(position.id, position.symbol, 'emergency_stale_data');
     }
     const quote = await this.deps.quotes.bookTicker(position.symbol);
     if (quote.status !== 'OK') return undefined;
+    this.lastQuoteMs.set(position.symbol, now);
     if (
       spreadBps(quote).greaterThanOrEqualTo(this.thresholds.spreadBlowoutBps)
     ) {

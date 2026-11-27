@@ -362,9 +362,14 @@ export function buildPositionSnapshot(
   };
 }
 
-/** JSON with object keys sorted at every level: the same data, the same text. */
+/**
+ * JSON with object keys sorted at every level: the same data, the same text.
+ * `<` and `>` are written as `\u003c` and `\u003e` (M5 review): the JSON
+ * decodes to the same data, but no string inside it, such as an earlier
+ * reassessment's reason, can close or open the prompt's `<snapshot>` frame.
+ */
 export function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, v: unknown) => {
+  const text = JSON.stringify(value, (_key, v: unknown) => {
     if (v === null || typeof v !== 'object' || Array.isArray(v)) return v;
     const sorted: Record<string, unknown> = {};
     for (const key of Object.keys(v).sort()) {
@@ -372,6 +377,8 @@ export function canonicalJson(value: unknown): string {
     }
     return sorted;
   });
+  // `<` and `>` occur only inside JSON strings, so this never changes data.
+  return text.replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
 }
 
 /** The decision's input hash: sha256 of the canonical JSON, hex. */

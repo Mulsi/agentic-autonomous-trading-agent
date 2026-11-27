@@ -1,0 +1,9 @@
+{
+  "emergency": {
+    "btcBarDropFraction": "SET_ME: decimal string, fraction above 0 and below 1 of one closed BTC 15m bar's (open - low) / open (\"0.03\" means 3%)",
+    "spreadBlowoutBps": "SET_ME: decimal string, held-asset spread in basis points of the mid that closes the position",
+    "staleDataMs": "SET_ME: integer ms with no fresh price (closed bar or live quote) for a held asset before it is closed; must exceed positionTickMs"
+  },
+  "positionTickMs": "SET_ME: integer ms between live-quote checks of held positions",
+  "liveStrategyVersion": "SET_ME: the strategy version whose D14 train stats give EV"
+}

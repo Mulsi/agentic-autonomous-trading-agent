@@ -57,6 +57,13 @@
       "when": 1795716527292,
       "tag": "0007_claude_decisions",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795723675481,
+      "tag": "0008_trader_events",
+      "breakpoints": true
     }
   ]
 }

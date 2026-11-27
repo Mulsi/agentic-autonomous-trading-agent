@@ -445,3 +445,29 @@ export const claudeDecisions = pgTable(
     index('claude_decisions_night').on(table.windowNight),
   ],
 );
+
+/**
+ * M6: what the run loop did, for the daily report and `trader status`, which
+ * read the database only, never the logs. One row per event, append-only.
+ * `reason` is a code-side reason code, never free text from outside.
+ */
+export const traderEvents = pgTable(
+  'trader_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    atMs: bigint('at_ms', { mode: 'number' }).notNull(),
+    kind: text('kind').notNull(),
+    symbol: text('symbol'),
+    reason: text('reason').notNull(),
+    recordedAt: timestamp('recorded_at', { withTimezone: true, precision: 3 })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      'trader_events_kind',
+      sql`${table.kind} in ('startup', 'paused', 'tick', 'data_health', 'candidate', 'error', 'kill', 'flatten_requested', 'flatten_done', 'preflight', 'report', 'stopped')`,
+    ),
+    index('trader_events_kind_time').on(table.kind, table.atMs),
+  ],
+);

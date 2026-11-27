@@ -31,7 +31,8 @@ const JOURNAL_ENTRIES = z
  * Everything outside `drizzle` after all migrations: the marker table and the
  * S1b market-data tables and the M3 stats tables (strategy_stats,
  * replay_test_runs) and the M4 risk and paper tables (two extra indexes) and
- * the M5 claude_decisions (one extra index), with what Postgres makes for each (row type, array
+ * the M5 claude_decisions (one extra index) and the M6 trader_events (one
+ * extra index), with what Postgres makes for each (row type, array
  * type, primary-key index, and the unique index on `assets`). Nothing else.
  */
 const MIGRATED_OBJECTS = [
@@ -49,6 +50,7 @@ const MIGRATED_OBJECTS = [
   { schema: 'public', name: '_risk_events', kind: 'type' },
   { schema: 'public', name: '_strategy_stats', kind: 'type' },
   { schema: 'public', name: '_trade_entry_counter', kind: 'type' },
+  { schema: 'public', name: '_trader_events', kind: 'type' },
   { schema: 'public', name: 'assets', kind: 'relation r' },
   { schema: 'public', name: 'assets', kind: 'type' },
   {
@@ -107,6 +109,10 @@ const MIGRATED_OBJECTS = [
     name: 'trade_entry_counter_symbol_time',
     kind: 'relation i',
   },
+  { schema: 'public', name: 'trader_events', kind: 'relation r' },
+  { schema: 'public', name: 'trader_events', kind: 'type' },
+  { schema: 'public', name: 'trader_events_kind_time', kind: 'relation i' },
+  { schema: 'public', name: 'trader_events_pkey', kind: 'relation i' },
 ];
 
 let admin: Client;

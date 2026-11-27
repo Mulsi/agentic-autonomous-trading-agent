@@ -143,6 +143,8 @@ export interface RunOptions {
   readonly stdin: string;
   readonly timeoutMs: number;
   readonly maxOutputBytes: number;
+  /** Called once, right after the spawner returned a process. */
+  readonly onSpawned?: () => void;
 }
 
 /**
@@ -161,6 +163,11 @@ export function runCli(options: RunOptions): Promise<RunResult> {
     } catch {
       resolve({ kind: 'spawn_error' });
       return;
+    }
+    try {
+      options.onSpawned?.();
+    } catch {
+      // A hook never stops the run or its timeout.
     }
 
     let settled = false;

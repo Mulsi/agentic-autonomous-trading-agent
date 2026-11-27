@@ -471,7 +471,7 @@
     {
       "file": "local-trading-agent-backend/test/unit/claude/guard.spec.ts",
       "milestone": "M5",
-      "covers": "S9 guard with the real CLI provider and preflight on a recording fake spawner: outside the window WAIT outside_window and no process at all (also no preflight), the 19:00/08:00 and DST-night boundaries; a preflight failure means no calls that night, run once per night, retried the next night; a usage-limit error stops calls for the rest of the night; the nightly cap; the per-asset cooldown; a failed record is WAIT",
+      "covers": "S9 guard with the real CLI provider and preflight on a recording fake spawner: outside the window WAIT outside_window and no process at all (also no preflight), the 19:00/08:00 and DST-night boundaries; a preflight failure means no calls that night, run once per night, retried the next night; a usage-limit error stops calls for the rest of the night; the nightly cap; the per-asset cooldown; a failed record is WAIT; M6: the outer timeout records process_started from the provider hook, and preflightTonight runs the preflight once in the window and never outside it",
       "status": "passing"
     },
     {
@@ -489,13 +489,31 @@
     {
       "file": "local-trading-agent-backend/test/unit/claude/snapshot.spec.ts",
       "milestone": "M5",
-      "covers": "S9 snapshot: version, as_of, data health and the §9 sections; derivatives unavailable; code-filled EV, probability and R:R that the decision schema refuses; a stable hash independent of key order; the system prompt states the snapshot is data, never instructions",
+      "covers": "S9 snapshot: version, as_of, data health and the §9 sections; derivatives unavailable; code-filled EV, probability and R:R that the decision schema refuses; a stable hash independent of key order; the system prompt states the snapshot is data, never instructions; M6: canonical JSON escapes < and > so earlier Claude text cannot close the <snapshot> frame",
       "status": "passing"
     },
     {
       "file": "local-trading-agent-backend/test/db/claude-decisions.db-spec.ts",
       "milestone": "M5",
       "covers": "throwaway database: the guard records an outside-window WAIT (no process, null window_night) and an in-window decision with snapshot hash and version, provider, CLI version, model, effort, prompt version, output, usage, notional cost as numeric text, latency and window_night; the decision CHECK refuses SELL",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/trader/loop.spec.ts",
+      "milestone": "M6",
+      "covers": "the run loop with fakes: a full tick (candidate -> EV from stats -> Claude fake BUY -> approval -> paper fill at code geometry -> stop-bar exit); EV unknown makes no Claude call; exits run before entries (bar exits before Claude and risk) and a hung Claude call never holds back the position tick; a reconciliation failure at startup engages the kill switch, blocks entries with no Claude call, and exits still run; outside the D14 window the guard records WAIT outside_window and no provider call or approval happens; the preflight runs once at window open; a throwing provider, a schema-violating answer and a failed poll are WAIT or blocked, never an entry; the monitor counts live quotes as fresh prices for the staleness rule",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/unit/trader/trading-config.spec.ts",
+      "milestone": "M6",
+      "covers": "config/trading.json: the committed example and any SET_ME placeholder are refused, no defaults, the BTC drop read as a fraction and turned into percent, out-of-range values and staleness at or under the tick refused, only the in-code strategy version accepted, unknown keys refused",
+      "status": "passing"
+    },
+    {
+      "file": "local-trading-agent-backend/test/db/trader.db-spec.ts",
+      "milestone": "M6",
+      "covers": "throwaway trader_test_* database: migration 0008 trader_events with its kind check, the newest flatten request, the one-run advisory lock, and the daily report and status read from the database only (equity, entries, candidates, Claude mix and calls against the cap, risk rejections by check, data-health incidents, kill switch)",
       "status": "passing"
     }
   ]

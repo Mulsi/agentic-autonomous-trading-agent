@@ -62,6 +62,8 @@ describe('the real schema follows the column conventions', () => {
       'paper_account',
       // M5: Claude decisions.
       'claude_decisions',
+      // M6: run-loop events.
+      'trader_events',
     ]);
   });
 

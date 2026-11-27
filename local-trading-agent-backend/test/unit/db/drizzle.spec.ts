@@ -89,9 +89,10 @@ describe('src/db/schema.ts', () => {
   });
 
   // S1b: the marker table plus the three market-data tables, exactly.
-  // M4 adds the seven risk and paper-execution tables, M5 claude_decisions.
-  it('declares exactly fourteen tables: the identity marker, the S1b market data, the M3 stats, the M4 risk and paper tables and the M5 claude_decisions', () => {
-    expect(schema.match(/\bpgTable\(/g)).toHaveLength(14);
+  // M4 adds the seven risk and paper-execution tables, M5 claude_decisions,
+  // M6 trader_events.
+  it('declares exactly fifteen tables: the identity marker, the S1b market data, the M3 stats, the M4 risk and paper tables, the M5 claude_decisions and the M6 trader_events', () => {
+    expect(schema.match(/\bpgTable\(/g)).toHaveLength(15);
     expect(
       [...schema.matchAll(/pgTable\(\s*'(\w+)'/g)].map((match) => match[1]),
     ).toEqual([
@@ -109,6 +110,7 @@ describe('src/db/schema.ts', () => {
       'fills',
       'paper_account',
       'claude_decisions',
+      'trader_events',
     ]);
     expect(Object.keys(schemaModule)).toEqual([
       'databaseIdentity',
@@ -125,6 +127,7 @@ describe('src/db/schema.ts', () => {
       'fills',
       'paperAccount',
       'claudeDecisions',
+      'traderEvents',
     ]);
   });
 
@@ -221,7 +224,7 @@ describe('src/db/migrations', () => {
   });
 
   // S1b: the exact list, the marker table first.
-  it('creates only the marker table, the S1b market-data tables, the M3 stats tables, the M4 risk and paper tables and the M5 claude_decisions', () => {
+  it('creates only the marker table, the S1b market-data tables, the M3 stats tables, the M4 risk and paper tables, the M5 claude_decisions and the M6 trader_events', () => {
     expect(across(/\bCREATE\s+TABLE\s+"?(\w+)"?/gi)).toEqual([
       ['0001_database_identity.sql', 'database_identity'],
       ['0004_market_data.sql', 'assets'],
@@ -237,8 +240,9 @@ describe('src/db/migrations', () => {
       ['0006_risk_paper.sql', 'risk_events'],
       ['0006_risk_paper.sql', 'trade_entry_counter'],
       ['0007_claude_decisions.sql', 'claude_decisions'],
+      ['0008_trader_events.sql', 'trader_events'],
     ]);
-    expect(allSql.match(/\bCREATE\s+TABLE\b/gi)).toHaveLength(14);
+    expect(allSql.match(/\bCREATE\s+TABLE\b/gi)).toHaveLength(15);
   });
 
   it('names only research_reader in CREATE ROLE and ALTER ROLE', () => {
@@ -444,8 +448,10 @@ describe('the app never writes the marker (S0e)', () => {
   const KILL_SWITCH = 'src/risk/kill-switch.ts';
   // M5: the guard's decision recorder.
   const DECISION_STORE = 'src/claude/decision-store.ts';
+  // M6: the run loop's event recorder.
+  const TRADER_STORE = 'src/trader/trader-store.ts';
 
-  it('no non-spec source outside the migrations but the candle, stats, paper, entry-counter, kill-switch and decision stores contains .insert(', () => {
+  it('no non-spec source outside the migrations but the candle, stats, paper, entry-counter, kill-switch, decision and trader stores contains .insert(', () => {
     const offenders = sources
       .filter(({ text }) => text.includes('.insert('))
       .map(({ path }) => path)
@@ -459,6 +465,7 @@ describe('the app never writes the marker (S0e)', () => {
         ENTRY_COUNTER,
         KILL_SWITCH,
         DECISION_STORE,
+        TRADER_STORE,
       ].sort(),
     );
   });
@@ -468,6 +475,7 @@ describe('the app never writes the marker (S0e)', () => {
     [ENTRY_COUNTER, ['riskEvents', 'tradeEntryCounter']],
     [KILL_SWITCH, ['killSwitch']],
     [DECISION_STORE, ['claudeDecisions']],
+    [TRADER_STORE, ['traderEvents']],
   ])('%s writes only its own tables', (path, tables) => {
     const store = readAppFile(path);
     const targets = [...store.matchAll(/\.insert\((\w+)\)/g)].map(
