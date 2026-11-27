@@ -163,13 +163,7 @@ export class DecisionGuard {
     if (night === undefined) return skip('outside_window');
 
     const state = this.nightState(night);
-    state.preflight ??= this.deps.preflight().catch((): PreflightResult => ({
-      ok: false,
-      reason: 'command_failed',
-      cliVersion: null,
-      detail: ['preflight threw'],
-    }));
-    const preflight = await state.preflight;
+    const preflight = await this.preflightFor(state);
     cliVersion = preflight.cliVersion;
     if (!preflight.ok) return skip('preflight_failed');
     // The preflight may have taken time; the window is checked again.
@@ -190,16 +184,26 @@ export class DecisionGuard {
     state.calls[snapshot.kind] += 1;
     state.lastCallMs.set(assetKey, requestedAtMs);
 
+    // Set by the provider once a process exists, so a WAIT the guard itself
+    // decides (outer timeout, a throw) still records that one started.
+    let processStarted = false;
+    const hooks = {
+      onProcessStarted: () => {
+        processStarted = true;
+      },
+    };
+    const guardWait = (reason: WaitReason) =>
+      finish(wait(reason), { ...noCall(provider.name), processStarted });
     let timed: Timed;
     try {
       timed = await withTimeout(
-        provider.decide(snapshot),
+        provider.decide(snapshot, hooks),
         config.calls[snapshot.kind].timeoutMs + OUTER_TIMEOUT_GRACE_MS,
       );
     } catch {
-      return skip('provider_error');
+      return guardWait('provider_error');
     }
-    if (timed.timedOut) return skip('timeout');
+    if (timed.timedOut) return guardWait('timeout');
 
     const { result } = timed;
     const outcome: DecisionOutcome =
@@ -210,6 +214,31 @@ export class DecisionGuard {
       state.usageLimited = true;
     }
     return finish(outcome, result.meta);
+  }
+
+  /**
+   * Runs tonight's preflight now, if the window is open and it has not run
+   * yet (M6: once per night at window open). Later calls tonight reuse the
+   * result. Undefined outside the window, where nothing runs.
+   */
+  async preflightTonight(): Promise<
+    { readonly night: string; readonly result: PreflightResult } | undefined
+  > {
+    const night = windowNightAt(this.deps.nowMs(), this.deps.config.window);
+    if (night === undefined) return undefined;
+    const result = await this.preflightFor(this.nightState(night));
+    return { night, result };
+  }
+
+  /** The night's one preflight; a throw is a failed preflight. */
+  private preflightFor(state: NightState): Promise<PreflightResult> {
+    state.preflight ??= this.deps.preflight().catch((): PreflightResult => ({
+      ok: false,
+      reason: 'command_failed',
+      cliVersion: null,
+      detail: ['preflight threw'],
+    }));
+    return state.preflight;
   }
 
   private nightState(night: string): NightState {

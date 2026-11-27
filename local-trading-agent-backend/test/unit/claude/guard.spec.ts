@@ -1,5 +1,6 @@
 import { CliDecisionProvider } from '../../../src/claude/cli-provider.js';
 import type { ClaudeConfig } from '../../../src/claude/config.js';
+import type { DecisionProvider } from '../../../src/claude/decision-provider.js';
 import {
   DecisionGuard,
   type DecisionRecord,
@@ -240,5 +241,95 @@ describe('WAIT from the guard', () => {
       status: 'wait',
       reason: 'record_failed',
     });
+  });
+});
+
+describe('the outer timeout (M5 review, fixed in M6)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** A provider that never answers, after starting a process or not. */
+  function hungGuard(starts: boolean) {
+    const config = testConfig();
+    const records: DecisionRecord[] = [];
+    const provider: DecisionProvider = {
+      name: 'hung',
+      decide: (_snapshot, hooks) => {
+        if (starts) hooks?.onProcessStarted?.();
+        return new Promise(() => undefined);
+      },
+    };
+    const guard = new DecisionGuard({
+      config,
+      provider,
+      preflight: () => Promise.resolve({ ok: true, cliVersion: '2.1.0' }),
+      record: (record) => {
+        records.push(record);
+        return Promise.resolve();
+      },
+      nowMs: () => IN_WINDOW_MS,
+    });
+    return { config, guard, records };
+  }
+
+  it('records process_started=true when a process had started', async () => {
+    const { config, guard, records } = hungGuard(true);
+    const pending = guard.decide(entrySnapshot());
+    await vi.advanceTimersByTimeAsync(config.calls.entry.timeoutMs + 10_000);
+    const result = await pending;
+
+    expect(result.outcome).toEqual({ status: 'wait', reason: 'timeout' });
+    expect(records).toHaveLength(1);
+    expect(records[0]?.exitReason).toBe('timeout');
+    expect(records[0]?.meta.processStarted).toBe(true);
+  });
+
+  it('records process_started=false when none had started', async () => {
+    const { config, guard, records } = hungGuard(false);
+    const pending = guard.decide(entrySnapshot());
+    await vi.advanceTimersByTimeAsync(config.calls.entry.timeoutMs + 10_000);
+    await pending;
+
+    expect(records[0]?.meta.processStarted).toBe(false);
+  });
+
+  it('the CLI provider reports the start through the hook', async () => {
+    vi.useRealTimers();
+    const config = testConfig();
+    const cli = fullCli(answerBuy);
+    const provider = new CliDecisionProvider({
+      config,
+      parentEnv: { PATH: '/bin', HOME: '/h' },
+      spawner: cli.spawner,
+      killGroup: cli.killGroup,
+    });
+    let started = 0;
+    await provider.decide(entrySnapshot(), {
+      onProcessStarted: () => {
+        started += 1;
+      },
+    });
+    expect(started).toBe(1);
+  });
+});
+
+describe('preflightTonight (M6: once per night at window open)', () => {
+  it('runs the preflight once in the window, and never outside it', async () => {
+    const { guard, cli, clock, snapshot, promptCalls } = setup({
+      startMs: OUT_OF_WINDOW_MS,
+    });
+    expect(await guard.preflightTonight()).toBeUndefined();
+    expect(cli.calls).toEqual([]);
+
+    clock.now = IN_WINDOW_MS;
+    const first = await guard.preflightTonight();
+    expect(first?.result.ok).toBe(true);
+    const preflightCalls = cli.calls.length;
+    expect(preflightCalls).toBeGreaterThan(0);
+
+    // A second check and the first decision reuse tonight's result.
+    await guard.preflightTonight();
+    await guard.decide(snapshot);
+    expect(cli.calls.length - promptCalls().length).toBe(preflightCalls);
   });
 });

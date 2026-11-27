@@ -132,7 +132,16 @@ export interface ProviderResult {
  */
 export interface DecisionProvider {
   readonly name: string;
-  decide(snapshot: Snapshot): Promise<ProviderResult>;
+  decide(snapshot: Snapshot, hooks?: DecideHooks): Promise<ProviderResult>;
+}
+
+/** Calls a provider makes back to the guard while a decision runs. */
+export interface DecideHooks {
+  /**
+   * Called once a process has started, so the guard can record
+   * `process_started` even when its outer timeout ends the wait first.
+   */
+  readonly onProcessStarted?: () => void;
 }
 
 export const wait = (reason: WaitReason): DecisionOutcome => ({

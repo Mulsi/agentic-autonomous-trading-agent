@@ -7,6 +7,7 @@ import {
   validateDecision,
   wait,
   type CallMeta,
+  type DecideHooks,
   type DecisionOutcome,
   type DecisionProvider,
   type ProviderResult,
@@ -214,7 +215,10 @@ export class CliDecisionProvider implements DecisionProvider {
     );
   }
 
-  async decide(snapshot: Snapshot): Promise<ProviderResult> {
+  async decide(
+    snapshot: Snapshot,
+    hooks?: DecideHooks,
+  ): Promise<ProviderResult> {
     const call = this.deps.config.calls[snapshot.kind];
     const base: CallMeta = {
       provider: PROVIDER_NAME,
@@ -250,6 +254,9 @@ export class CliDecisionProvider implements DecisionProvider {
       stdin: userPrompt(snapshot),
       timeoutMs: call.timeoutMs,
       maxOutputBytes: this.deps.config.maxOutputBytes,
+      ...(hooks?.onProcessStarted === undefined
+        ? {}
+        : { onSpawned: hooks.onProcessStarted }),
     });
     const latencyMs = Math.round(this.monotonicMs() - started);
 
