@@ -12,6 +12,7 @@
   "scripts": {
     "build": "pnpm typecheck && nest build",
     "claude-preflight": "node dist/claude-preflight.js",
+    "dashboard": "node --env-file=../.env dist/dashboard.js",
     "backfill": "node --env-file=../.env dist/backfill.js",
     "backfill-universe": "node --env-file=../.env dist/backfill-universe.js",
     "db:generate": "DOTENV_CONFIG_PATH=/dev/null drizzle-kit generate",

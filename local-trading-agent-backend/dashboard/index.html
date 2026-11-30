@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Trader</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1c2024; --muted: #6b7280; --line: #e5e7eb;
+  --good: #15803d; --good-bg: #dcfce7; --bad: #b91c1c; --bad-bg: #fee2e2;
+  --warn: #a16207; --warn-bg: #fef9c3; --info: #1d4ed8; --info-bg: #dbeafe; --accent: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115; --panel: #171a21; --text: #e5e7eb; --muted: #9ca3af; --line: #272b35;
+    --good: #4ade80; --good-bg: #12301f; --bad: #f87171; --bad-bg: #3b1515;
+    --warn: #facc15; --warn-bg: #3a3110; --info: #93c5fd; --info-bg: #172554; --accent: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line);
+  padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+header h1 { font-size: 16px; margin: 0 8px 0 0; }
+.pill { display: inline-flex; gap: 6px; align-items: center; padding: 2px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; background: var(--line); color: var(--text); white-space: nowrap; }
+.pill.good { background: var(--good-bg); color: var(--good); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.info { background: var(--info-bg); color: var(--info); }
+.spacer { flex: 1; }
+.muted { color: var(--muted); }
+main { padding: 16px; max-width: 1400px; margin: 0 auto; display: grid; gap: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.kpi, section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.kpi { padding: 12px 14px; }
+.kpi .label { font-size: 12px; color: var(--muted); }
+.kpi .value { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.kpi .sub { font-size: 12px; color: var(--muted); }
+section { padding: 12px 14px; min-width: 0; }
+section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+@media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; }
+td.wrap { white-space: normal; min-width: 220px; }
+tr:last-child td { border-bottom: 0; }
+.pos { color: var(--good); } .neg { color: var(--bad); }
+.empty { color: var(--muted); padding: 8px 0; }
+svg.curve { width: 100%; height: 140px; display: block; }
+#error { display: none; background: var(--bad-bg); color: var(--bad); padding: 10px 14px; border-radius: 10px; }
+.note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Paper Trader</h1>
+  <span id="p-running" class="pill">…</span>
+  <span id="p-mode" class="pill">…</span>
+  <span id="p-identity" class="pill">…</span>
+  <span id="p-kill" class="pill">…</span>
+  <span id="p-claude" class="pill">…</span>
+  <span id="p-strategy" class="pill">…</span>
+  <span class="spacer"></span>
+  <span class="muted" id="h-tick"></span>
+  <span class="muted" id="h-next"></span>
+  <span class="muted" id="h-updated"></span>
+</header>
+<main>
+  <div id="error"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <section>
+    <h2>Equity, last 14 days</h2>
+    <div id="curve"></div>
+  </section>
+
+  <section>
+    <h2>Open positions</h2>
+    <div class="scroll" id="open"></div>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>Market data</h2>
+      <div class="scroll" id="health"></div>
+    </section>
+    <section>
+      <h2>What the EV gate allows (D14 train stats)</h2>
+      <div class="scroll" id="stats"></div>
+      <div class="note" id="stats-note"></div>
+    </section>
+  </div>
+
+  <section>
+    <h2>Claude decisions</h2>
+    <div class="scroll" id="claude"></div>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>Risk engine</h2>
+      <div class="scroll" id="risk"></div>
+    </section>
+    <section>
+      <h2>Closed trades</h2>
+      <div class="scroll" id="closed"></div>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section>
+      <h2>Fills</h2>
+      <div class="scroll" id="fills"></div>
+    </section>
+    <section>
+      <h2>Loop events</h2>
+      <div class="scroll" id="events"></div>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+const REFRESH_MS = 15000;
+const TZ = "Europe/Ljubljana";
+const $ = (id) => document.getElementById(id);
+
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") node.className = v; else node.setAttribute(k, v);
+  }
+  for (const c of children) {
+    if (c === null || c === undefined) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+function fmt(v, digits = 2) {
+  const n = num(v);
+  if (n === null || Number.isNaN(n)) return "–";
+  return n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+function price(v) {
+  const n = num(v);
+  if (n === null) return "–";
+  const d = n >= 1000 ? 2 : n >= 1 ? 4 : 6;
+  return fmt(n, d);
+}
+function signed(v, digits = 2) {
+  const n = num(v);
+  if (n === null) return el("span", {}, "–");
+  return el("span", { class: n > 0 ? "pos" : n < 0 ? "neg" : "" }, (n > 0 ? "+" : "") + fmt(n, digits));
+}
+function time(ms) {
+  if (ms === null || ms === undefined) return "–";
+  return new Date(Number(ms)).toLocaleString("en-GB", { timeZone: TZ, month: "short", day: "2-digit",
+    hour: "2-digit", minute: "2-digit" });
+}
+function ago(ms) {
+  if (ms === null || ms === undefined) return "–";
+  const s = Math.round((Date.now() - Number(ms)) / 1000);
+  if (s < 60) return s + "s ago";
+  if (s < 3600) return Math.round(s / 60) + "m ago";
+  if (s < 86400) return (s / 3600).toFixed(1) + "h ago";
+  return (s / 86400).toFixed(1) + "d ago";
+}
+function pill(id, text, kind) { const p = $(id); p.textContent = text; p.className = "pill " + (kind || ""); }
+
+function table(target, cols, rows, emptyText) {
+  const box = $(target);
+  box.replaceChildren();
+  if (!rows.length) { box.append(el("div", { class: "empty" }, emptyText)); return; }
+  const head = el("tr", {}, ...cols.map((c) => el("th", { class: c.num ? "num" : "" }, c.label)));
+  const body = rows.map((r) => el("tr", {}, ...cols.map((c) => {
+    const v = c.get(r);
+    return el("td", { class: c.num ? "num" : c.wrap ? "wrap" : "" }, v);
+  })));
+  box.append(el("table", {}, el("thead", {}, head), el("tbody", {}, ...body)));
+}
+
+function kpi(label, value, sub) {
+  return el("div", { class: "kpi" }, el("div", { class: "label" }, label),
+    el("div", { class: "value" }, value), sub ? el("div", { class: "sub" }, sub) : null);
+}
+
+function curve(points) {
+  const box = $("curve");
+  box.replaceChildren();
+  const pts = points.map((p) => [Number(p.at_ms), Number(p.equity)]);
+  if (pts.length < 2) { box.append(el("div", { class: "empty" }, "Not enough history yet.")); return; }
+  const W = 1000, H = 140, P = 6;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (y1 - y0 < 1) { y0 -= 1; y1 += 1; }
+  const sx = (x) => P + ((x - x0) / (x1 - x0 || 1)) * (W - 2 * P);
+  const sy = (y) => H - P - ((y - y0) / (y1 - y0)) * (H - 2 * P);
+  const d = pts.map((p, i) => (i ? "L" : "M") + sx(p[0]).toFixed(1) + " " + sy(p[1]).toFixed(1)).join(" ");
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("class", "curve");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", d); path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "var(--accent)"); path.setAttribute("stroke-width", "2");
+  path.setAttribute("vector-effect", "non-scaling-stroke");
+  svg.append(path);
+  box.append(svg, el("div", { class: "note" },
+    `Low ${fmt(Math.min(...ys))} · High ${fmt(Math.max(...ys))} · ${time(x0)} → ${time(x1)}`));
+}
+
+function nextBarClose() {
+  const step = 15 * 60 * 1000;
+  return Math.floor(Date.now() / step) * step + step + 2000;
+}
+
+function render(s) {
+  pill("p-running", s.running ? "● Running" : "○ Stopped", s.running ? "good" : "bad");
+  pill("p-mode", "Mode: " + (s.mode || "?"), s.mode === "paper" ? "info" : "bad");
+  pill("p-identity", "DB " + s.identity, s.identity === "VERIFIED" ? "good" : "bad");
+  const kill = s.killSwitch && s.killSwitch.engaged;
+  pill("p-kill", kill ? "Kill switch ON: " + (s.killSwitch.reason || "") : "Kill switch off", kill ? "bad" : "good");
+  const c = s.claude;
+  const calls = `${c.calls.entry || 0}/${c.caps.entry} entry · ${c.calls.reassess || 0}/${c.caps.reassess} reassess`;
+  pill("p-claude", c.windowOpen ? "Claude window open · " + calls : "Claude window closed (19:00–08:00)",
+    c.windowOpen ? "info" : "");
+  $("h-tick").textContent = s.lastTick ? "Last bar " + ago(s.lastTick.at_ms) : "No bar yet";
+  $("h-next").textContent = "· next " + new Date(nextBarClose()).toLocaleTimeString("en-GB",
+    { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+  $("h-updated").textContent = "· updated " + new Date(s.at).toLocaleTimeString("en-GB", { timeZone: TZ });
+
+  // KPIs
+  const a = s.account;
+  const closed = s.closedPositions;
+  const wins = closed.filter((p) => Number(p.pnl) > 0).length;
+  const realized = closed.reduce((t, p) => t + Number(p.pnl), 0);
+  const unreal = s.openPositions.reduce((t, p) =>
+    t + (Number(p.mark) - Number(p.cost_per_unit)) * Number(p.quantity), 0);
+  const k = $("kpis");
+  k.replaceChildren(
+    kpi("Equity", a ? fmt(a.equity) : "–", a ? "Start " + fmt(a.starting_cash) : null),
+    kpi("Today", a ? signed(Number(a.equity) - Number(a.day_start_equity)) : "–",
+      a ? "since 00:00 UTC" : null),
+    kpi("Realized P&L", a ? signed(a.realized_pnl) : "–", a ? "Fees " + fmt(a.fees_paid) : null),
+    kpi("Unrealized", signed(unreal), s.openPositions.length + " open"),
+    kpi("Cash", a ? fmt(a.cash) : "–"),
+    kpi("Closed trades", String(closed.length), closed.length ? `${Math.round(100 * wins / closed.length)}% win · ${fmt(realized)}` : "none yet"),
+  );
+  pill("p-strategy", "Strategy " + (s.strategyVersion || "?"), "");
+
+  curve(s.equityCurve);
+
+  table("open", [
+    { label: "Symbol", get: (p) => p.symbol },
+    { label: "Opened", get: (p) => time(p.opened_at_ms) },
+    { label: "Qty", num: true, get: (p) => fmt(p.quantity, 4) },
+    { label: "Entry", num: true, get: (p) => price(p.entry_price) },
+    { label: "Mark", num: true, get: (p) => price(p.mark) },
+    { label: "Stop", num: true, get: (p) => price(p.stop) },
+    { label: "TP1", num: true, get: (p) => price(p.tp1) + (p.tp1_filled ? " ✓" : "") },
+    { label: "TP2", num: true, get: (p) => price(p.tp2) },
+    { label: "P&L", num: true, get: (p) => signed((Number(p.mark) - Number(p.cost_per_unit)) * Number(p.quantity)) },
+    { label: "R", num: true, get: (p) => {
+        const risk = Number(p.entry_price) - Number(p.initial_stop);
+        return risk > 0 ? signed((Number(p.mark) - Number(p.entry_price)) / risk) : "–"; } },
+    { label: "Time stop", get: (p) => time(p.time_stop_at_ms) },
+  ], s.openPositions, "No open positions.");
+
+  table("health", [
+    { label: "Symbol", get: (h) => h.symbol },
+    { label: "Last close", num: true, get: (h) => price(h.last_close) },
+    { label: "Last bar", get: (h) => time(h.last_open_ms) },
+    { label: "Status", get: (h) => {
+        const stale = Date.now() - Number(h.last_open_ms) > 45 * 60 * 1000;
+        if (h.incident) return el("span", { class: "pill warn" }, h.incident);
+        if (stale) return el("span", { class: "pill bad" }, "STALE");
+        return el("span", { class: "pill good" }, "OK"); } },
+    { label: "Entries 24h", num: true, get: (h) => `${s.entriesLast24h[h.symbol] || 0}/48` },
+  ], s.dataHealth, "No market data in the last 3 days.");
+
+  table("stats", [
+    { label: "Market / asset", get: (r) => `${r.market_regime} / ${r.asset_regime}` },
+    { label: "Trades", num: true, get: (r) => r.n },
+    { label: "Win", num: true, get: (r) => fmt(100 * Number(r.win_rate), 1) + "%" },
+    { label: "Exp. R", num: true, get: (r) => signed(r.expectancy_r, 3) },
+    { label: "Gate", get: (r) => !r.known ? el("span", { class: "pill" }, "UNKNOWN")
+        : Number(r.expectancy_r) > 0 ? el("span", { class: "pill good" }, "can trade")
+        : el("span", { class: "pill bad" }, "blocked") },
+  ], s.stats, "No stats for the live strategy version.");
+  $("stats-note").textContent = `Buckets under ${s.statsMinSamples} trades are UNKNOWN and rejected. Net of costs, survivorship-biased (provisional).`;
+
+  table("claude", [
+    { label: "Time", get: (d) => time(d.requested_at_ms) },
+    { label: "Kind", get: (d) => d.kind },
+    { label: "Symbol", get: (d) => d.symbol || "–" },
+    { label: "Decision", get: (d) => el("span", { class: "pill " + (d.decision === "BUY" ? "good" : d.decision === "WAIT" ? "" : "warn") }, d.decision || "–") },
+    { label: "Why", wrap: true, get: (d) => d.reason || d.exit_reason || "–" },
+    { label: "Ran", get: (d) => (d.process_started ? "yes" : "no") },
+    { label: "Latency", num: true, get: (d) => (d.latency_ms ? fmt(Number(d.latency_ms) / 1000, 1) + "s" : "–") },
+    { label: "Tokens in/out", num: true, get: (d) => (d.input_tokens === null ? "–" : `${d.input_tokens}/${d.output_tokens}`) },
+  ], c.decisions, "No Claude decisions yet. Claude is only asked 19:00–08:00 Ljubljana, and only for a positive-EV setup.");
+
+  table("risk", [
+    { label: "Time", get: (r) => time(r.evaluated_at_ms) },
+    { label: "Symbol", get: (r) => r.symbol },
+    { label: "Kind", get: (r) => r.kind },
+    { label: "Result", get: (r) => el("span", { class: "pill " + (r.approved ? "good" : "bad") }, r.approved ? "approved" : "rejected") },
+    { label: "Failed checks", wrap: true, get: (r) => (r.failed && r.failed.length ? r.failed.join(", ") : "–") },
+  ], s.riskEvents, "No risk evaluations yet.");
+
+  table("closed", [
+    { label: "Symbol", get: (p) => p.symbol },
+    { label: "Opened", get: (p) => time(p.opened_at_ms) },
+    { label: "Closed", get: (p) => time(p.closed_at_ms) },
+    { label: "Reason", get: (p) => p.close_reason || "–" },
+    { label: "P&L", num: true, get: (p) => signed(p.pnl) },
+    { label: "R", num: true, get: (p) => {
+        const risk = (Number(p.entry_price) - Number(p.initial_stop)) * Number(p.initial_quantity);
+        return risk > 0 ? signed(Number(p.pnl) / risk) : "–"; } },
+  ], closed, "No closed trades yet.");
+
+  table("fills", [
+    { label: "Time", get: (f) => time(f.at_ms) },
+    { label: "Symbol", get: (f) => f.symbol },
+    { label: "Side", get: (f) => el("span", { class: f.side === "BUY" ? "pos" : "neg" }, f.side) },
+    { label: "Qty", num: true, get: (f) => fmt(f.quantity, 4) },
+    { label: "Price", num: true, get: (f) => price(f.price) },
+    { label: "Fee", num: true, get: (f) => fmt(f.fee, 4) },
+  ], s.fills, "No fills yet.");
+
+  table("events", [
+    { label: "Time", get: (e) => time(e.at_ms) },
+    { label: "Kind", get: (e) => el("span", { class: "pill " + (e.kind === "error" ? "bad" : e.kind === "tick" ? "" : "info") }, e.kind) },
+    { label: "Detail", wrap: true, get: (e) => (e.symbol ? e.symbol + " " : "") + (e.reason || "") },
+  ], s.events, "No events yet.");
+}
+
+async function refresh() {
+  try {
+    const res = await fetch("/api/status", { cache: "no-store" });
+    if (!res.ok) throw new Error("status " + res.status);
+    render(await res.json());
+    $("error").style.display = "none";
+  } catch (e) {
+    const box = $("error");
+    box.textContent = "Could not load status (" + e.message + "). Is Postgres running? Retrying…";
+    box.style.display = "block";
+  }
+}
+refresh();
+setInterval(refresh, REFRESH_MS);
+</script>
+</body>
+</html>
