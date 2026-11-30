@@ -36,7 +36,9 @@ Europe/Ljubljana. Only one `trader run` can hold the database lock at a time.
 ## launchd (optional, by hand)
 
 `launchd/com.local.trader.plist.example` keeps `pnpm trader run` alive and
-runs `caffeinate -i` for as long as the trader process lives. Logs go to
+runs `caffeinate -s` for as long as the trader process lives: the Mac stays
+awake on the charger and sleeps as usual on battery. Closing a MacBook lid
+still sleeps it unless an external display is attached. Logs go to
 `~/Library/Logs/trader/`.
 
 Install:
@@ -46,6 +48,7 @@ mkdir -p ~/Library/Logs/trader
 sed -e "s|__REPO__|$PWD|" \
     -e "s|__HOME__|$HOME|" \
     -e "s|__NODE_BIN_DIR__|$(dirname "$(command -v node)")|" \
+    -e "s|__PNPM_BIN_DIR__|$(dirname "$(command -v pnpm)")|" \
     -e "s|__CLAUDE_BIN_DIR__|$(dirname "$(command -v claude)")|" \
     ops/launchd/com.local.trader.plist.example \
     > ~/Library/LaunchAgents/com.local.trader.plist   # run from the repo root
@@ -54,8 +57,10 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.local.trader.plist
 launchctl print gui/$(id -u)/com.local.trader | head -20
 ```
 
-Check that `pnpm` is in the node folder (`command -v pnpm`); if it is not,
-add its folder to `PATH` in the plist as well.
+Postgres must be up when the agent starts. `docker-compose.yml` sets
+`restart: unless-stopped`, so the container comes back with Docker Desktop;
+turn on Docker Desktop's "Start Docker Desktop when you sign in". Until the
+database answers, the trader exits and launchd retries every 60 s.
 
 Stop and uninstall:
 

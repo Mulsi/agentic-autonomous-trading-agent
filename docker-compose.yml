@@ -13,6 +13,8 @@ services:
     # the same bytes. progress.md says how to move it to a newer 16.x release.
     image: postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
     command: postgres -c timezone=UTC -c log_timezone=UTC
+    # Back up with Docker Desktop after a reboot, for the launchd trader.
+    restart: unless-stopped
     environment:
       POSTGRES_USER: trader
       POSTGRES_PASSWORD: local-dev-only
