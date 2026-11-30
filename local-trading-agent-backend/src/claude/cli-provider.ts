@@ -44,7 +44,7 @@ const USAGE_LIMIT_TEXT =
 export function lockdownArgs(
   call: CallSettings,
   workspace: Workspace,
-  systemPromptPath: string,
+  systemPrompt: string,
   jsonSchema: string,
 ): string[] {
   return [
@@ -62,8 +62,10 @@ export function lockdownArgs(
     '',
     '--settings',
     workspace.settingsPath,
-    '--system-prompt-file',
-    systemPromptPath,
+    // The text itself: CLI 2.1.x accepts --system-prompt-file but no longer
+    // lists it in --help, and the preflight requires every flag listed.
+    '--system-prompt',
+    systemPrompt,
     '--output-format',
     'json',
     '--json-schema',
@@ -204,15 +206,16 @@ export class CliDecisionProvider implements DecisionProvider {
   private readonly monotonicMs: () => number;
   private readonly env: Record<string, string>;
   readonly promptVersion: string;
+  /** Read once; the version is the hash of exactly the text sent. */
+  private readonly systemPrompt: string;
 
   constructor(private readonly deps: CliProviderDeps) {
     this.spawner = deps.spawner ?? nodeSpawner;
     this.killGroup = deps.killGroup ?? killProcessGroup;
     this.monotonicMs = deps.monotonicMs ?? performance.now.bind(performance);
     this.env = childEnvironment(deps.parentEnv);
-    this.promptVersion = promptVersion(
-      readFileSync(deps.config.systemPromptPath, 'utf8'),
-    );
+    this.systemPrompt = readFileSync(deps.config.systemPromptPath, 'utf8');
+    this.promptVersion = promptVersion(this.systemPrompt);
   }
 
   async decide(
@@ -246,7 +249,7 @@ export class CliDecisionProvider implements DecisionProvider {
       args: lockdownArgs(
         call,
         workspace,
-        this.deps.config.systemPromptPath,
+        this.systemPrompt,
         jsonSchemaFor(snapshot.kind),
       ),
       cwd: workspace.workDir,

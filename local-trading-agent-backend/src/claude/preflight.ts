@@ -26,7 +26,7 @@ export const REQUIRED_FLAGS = [
   '--permission-prompts',
   '--setting-sources',
   '--settings',
-  '--system-prompt-file',
+  '--system-prompt',
   '--output-format',
   '--json-schema',
   '--model',
