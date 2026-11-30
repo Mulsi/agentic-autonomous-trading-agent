@@ -6,122 +6,178 @@
 <title>Paper Trader</title>
 <style>
 :root {
-  --bg: #f6f7f9; --panel: #ffffff; --text: #1c2024; --muted: #6b7280; --line: #e5e7eb;
-  --good: #15803d; --good-bg: #dcfce7; --bad: #b91c1c; --bad-bg: #fee2e2;
-  --warn: #a16207; --warn-bg: #fef9c3; --info: #1d4ed8; --info-bg: #dbeafe; --accent: #2563eb;
+  --bg: #ffffff; --surface: #f5f5f4; --text: #0a0a0a; --soft: #393939; --muted: #8a8a8a;
+  --line: #ececec; --chip: #ffffff; --chip-line: #dcdcdc; --curve: #0a0a0a; --curve-fill: rgba(10,10,10,.06);
+  --good: #1f8a4c; --bad: #c8423b; --warn: #b7791f; --header: rgba(255,255,255,.82);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1115; --panel: #171a21; --text: #e5e7eb; --muted: #9ca3af; --line: #272b35;
-    --good: #4ade80; --good-bg: #12301f; --bad: #f87171; --bad-bg: #3b1515;
-    --warn: #facc15; --warn-bg: #3a3110; --info: #93c5fd; --info-bg: #172554; --accent: #60a5fa;
+    --bg: #0a0a0a; --surface: #141414; --text: #fafafa; --soft: #c9c9c9; --muted: #7a7a7a;
+    --line: #1f1f1f; --chip: #0a0a0a; --chip-line: #2e2e2e; --curve: #fafafa; --curve-fill: rgba(250,250,250,.07);
+    --good: #4cc27e; --bad: #f0706a; --warn: #e0a84a; --header: rgba(10,10,10,.8);
   }
 }
 * { box-sizing: border-box; }
+html { -webkit-font-smoothing: antialiased; }
 body { margin: 0; background: var(--bg); color: var(--text);
-  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line);
-  padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-header h1 { font-size: 16px; margin: 0 8px 0 0; }
-.pill { display: inline-flex; gap: 6px; align-items: center; padding: 2px 10px; border-radius: 999px;
-  font-size: 12px; font-weight: 600; background: var(--line); color: var(--text); white-space: nowrap; }
-.pill.good { background: var(--good-bg); color: var(--good); }
-.pill.bad { background: var(--bad-bg); color: var(--bad); }
-.pill.warn { background: var(--warn-bg); color: var(--warn); }
-.pill.info { background: var(--info-bg); color: var(--info); }
-.spacer { flex: 1; }
-.muted { color: var(--muted); }
-main { padding: 16px; max-width: 1400px; margin: 0 auto; display: grid; gap: 16px; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.kpi, section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-.kpi { padding: 12px 14px; }
-.kpi .label { font-size: 12px; color: var(--muted); }
-.kpi .value { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
-.kpi .sub { font-size: 12px; color: var(--muted); }
-section { padding: 12px 14px; min-width: 0; }
-section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
-@media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", sans-serif; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 32px; }
+@media (max-width: 640px) { .wrap { padding: 0 16px; } }
+
+/* header */
+header { position: sticky; top: 0; z-index: 5; background: var(--header);
+  backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px);
+  border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; gap: 10px; height: 64px; }
+.brand { font-size: 20px; font-weight: 300; letter-spacing: -0.04em; margin-right: auto; white-space: nowrap; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 13px;
+  border: 1px solid var(--chip-line); border-radius: 999px; background: var(--chip);
+  font-size: 12.5px; color: var(--soft); white-space: nowrap; }
+.chip.solid { background: var(--text); color: var(--bg); border-color: var(--text); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.good { background: var(--good); } .dot.bad { background: var(--bad); } .dot.warn { background: var(--warn); }
+.dot.live { box-shadow: 0 0 0 0 var(--good); animation: pulse 2.4s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 45%, transparent); }
+  70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (max-width: 860px) { header .wrap { height: auto; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; } }
+
+/* hero */
+.hero { padding: 72px 0 24px; display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: end; }
+@media (max-width: 760px) { .hero { grid-template-columns: 1fr; padding-top: 40px; } }
+.eyebrow { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+.big { font-size: clamp(48px, 8vw, 88px); font-weight: 300; letter-spacing: -0.055em; line-height: 1;
+  font-variant-numeric: tabular-nums; }
+.big .unit { font-size: .35em; letter-spacing: -0.02em; color: var(--muted); margin-left: .25em; }
+.delta { margin-top: 14px; font-size: 17px; font-weight: 300; letter-spacing: -0.01em; color: var(--soft); }
+.meta { display: grid; grid-template-columns: auto auto; gap: 6px 24px; font-size: 13px; }
+.meta dt { color: var(--muted); } .meta dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* curve */
+.curve-box { margin: 8px 0 0; }
+svg.curve { width: 100%; height: 180px; display: block; }
+.axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+/* stat row */
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line); margin: 40px 0 0; }
+.stat { padding: 22px 20px 22px 0; }
+.stat + .stat { padding-left: 20px; border-left: 1px solid var(--line); }
+.stat .label { font-size: 12.5px; color: var(--muted); }
+.stat .value { font-size: 26px; font-weight: 300; letter-spacing: -0.035em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.stat .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+@media (max-width: 860px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .stat, .stat + .stat { padding: 18px 12px 18px 0; border-left: 0; }
+  .stat:nth-child(even) { padding-left: 12px; border-left: 1px solid var(--line); }
+  .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
+}
+
+/* sections */
+section { padding: 72px 0 0; min-width: 0; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+h2 { font-size: 32px; font-weight: 300; letter-spacing: -0.045em; margin: 0; line-height: 1.1; }
+.sec-note { font-size: 13px; color: var(--muted); max-width: 520px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+@media (max-width: 900px) { .cols { grid-template-columns: 1fr; gap: 0; } }
+.card { background: var(--surface); border-radius: 20px; padding: 8px 20px; }
 .scroll { overflow-x: auto; }
+
+/* tables */
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
-th { font-size: 12px; color: var(--muted); font-weight: 600; }
-td.num, th.num { text-align: right; }
-td.wrap { white-space: normal; min-width: 220px; }
+th, td { text-align: left; padding: 13px 12px 13px 0; border-bottom: 1px solid var(--line);
+  white-space: nowrap; vertical-align: top; }
+th:last-child, td:last-child { padding-right: 0; }
+th { font-size: 12px; font-weight: 400; color: var(--muted); }
+.card th, .card td { border-bottom-color: color-mix(in srgb, var(--text) 7%, transparent); }
 tr:last-child td { border-bottom: 0; }
-.pos { color: var(--good); } .neg { color: var(--bad); }
-.empty { color: var(--muted); padding: 8px 0; }
-svg.curve { width: 100%; height: 140px; display: block; }
-#error { display: none; background: var(--bad-bg); color: var(--bad); padding: 10px 14px; border-radius: 10px; }
-.note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+td.num, th.num { text-align: right; }
+td.wrap { white-space: normal; min-width: 240px; color: var(--soft); }
+td.sym { font-weight: 500; }
+.pos { color: var(--good); } .neg { color: var(--bad); } .muted { color: var(--muted); }
+.tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--soft); }
+.empty { color: var(--muted); padding: 28px 0; font-size: 14px; }
+
+/* tabs */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab { font: inherit; font-size: 13px; height: 34px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--chip-line); background: var(--chip); color: var(--soft); }
+.tab:hover { border-color: var(--muted); }
+.tab[aria-selected="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.panel[hidden] { display: none; }
+
+#error { display: none; margin-top: 24px; padding: 14px 18px; border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); color: var(--bad); font-size: 13px; }
+footer { padding: 72px 0 48px; font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
 <header>
-  <h1>Paper Trader</h1>
-  <span id="p-running" class="pill">…</span>
-  <span id="p-mode" class="pill">…</span>
-  <span id="p-identity" class="pill">…</span>
-  <span id="p-kill" class="pill">…</span>
-  <span id="p-claude" class="pill">…</span>
-  <span id="p-strategy" class="pill">…</span>
-  <span class="spacer"></span>
-  <span class="muted" id="h-tick"></span>
-  <span class="muted" id="h-next"></span>
-  <span class="muted" id="h-updated"></span>
+  <div class="wrap">
+    <div class="brand">paper trader</div>
+    <div class="chips">
+      <span class="chip" id="c-running"><span class="dot"></span><span>…</span></span>
+      <span class="chip" id="c-kill"><span class="dot"></span><span>…</span></span>
+      <span class="chip" id="c-identity"><span class="dot"></span><span>…</span></span>
+      <span class="chip" id="c-claude"><span class="dot"></span><span>…</span></span>
+      <span class="chip solid" id="c-mode">…</span>
+    </div>
+  </div>
 </header>
-<main>
+
+<main class="wrap">
   <div id="error"></div>
-  <div class="kpis" id="kpis"></div>
 
-  <section>
-    <h2>Equity, last 14 days</h2>
+  <div class="hero">
+    <div>
+      <div class="eyebrow">Paper equity</div>
+      <div class="big" id="equity">–</div>
+      <div class="delta" id="today"></div>
+    </div>
+    <dl class="meta" id="meta"></dl>
+  </div>
+
+  <div class="curve-box">
     <div id="curve"></div>
-  </section>
+  </div>
+
+  <div class="stats" id="stats"></div>
 
   <section>
-    <h2>Open positions</h2>
+    <div class="sec-head"><h2>Open positions</h2><div class="sec-note" id="open-note"></div></div>
     <div class="scroll" id="open"></div>
   </section>
 
-  <div class="grid2">
+  <div class="cols">
     <section>
-      <h2>Market data</h2>
-      <div class="scroll" id="health"></div>
+      <div class="sec-head"><h2>Markets</h2><div class="sec-note">Last 15m bar, data status and entries in the last 24h.</div></div>
+      <div class="card scroll" id="health"></div>
     </section>
     <section>
-      <h2>What the EV gate allows (D14 train stats)</h2>
-      <div class="scroll" id="stats"></div>
-      <div class="note" id="stats-note"></div>
+      <div class="sec-head"><h2>EV gate</h2><div class="sec-note" id="gate-note"></div></div>
+      <div class="card scroll" id="gate"></div>
     </section>
   </div>
 
   <section>
-    <h2>Claude decisions</h2>
-    <div class="scroll" id="claude"></div>
+    <div class="sec-head">
+      <h2>Activity</h2>
+      <div class="tabs" role="tablist" id="tabs">
+        <button class="tab" role="tab" data-panel="claude">Claude</button>
+        <button class="tab" role="tab" data-panel="risk">Risk engine</button>
+        <button class="tab" role="tab" data-panel="closed">Closed trades</button>
+        <button class="tab" role="tab" data-panel="fills">Fills</button>
+        <button class="tab" role="tab" data-panel="events">Loop events</button>
+      </div>
+    </div>
+    <div class="panel scroll" id="claude"></div>
+    <div class="panel scroll" id="risk"></div>
+    <div class="panel scroll" id="closed"></div>
+    <div class="panel scroll" id="fills"></div>
+    <div class="panel scroll" id="events"></div>
   </section>
 
-  <div class="grid2">
-    <section>
-      <h2>Risk engine</h2>
-      <div class="scroll" id="risk"></div>
-    </section>
-    <section>
-      <h2>Closed trades</h2>
-      <div class="scroll" id="closed"></div>
-    </section>
-  </div>
-
-  <div class="grid2">
-    <section>
-      <h2>Fills</h2>
-      <div class="scroll" id="fills"></div>
-    </section>
-    <section>
-      <h2>Loop events</h2>
-      <div class="scroll" id="events"></div>
-    </section>
-  </div>
+  <footer id="footer"></footer>
 </main>
 <script>
 "use strict";
@@ -144,23 +200,25 @@ const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v)
 function fmt(v, digits = 2) {
   const n = num(v);
   if (n === null || Number.isNaN(n)) return "–";
-  return n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 function price(v) {
   const n = num(v);
   if (n === null) return "–";
-  const d = n >= 1000 ? 2 : n >= 1 ? 4 : 6;
-  return fmt(n, d);
+  return fmt(n, n >= 1000 ? 2 : n >= 1 ? 4 : 6);
 }
 function signed(v, digits = 2) {
   const n = num(v);
-  if (n === null) return el("span", {}, "–");
+  if (n === null || Number.isNaN(n)) return el("span", {}, "–");
   return el("span", { class: n > 0 ? "pos" : n < 0 ? "neg" : "" }, (n > 0 ? "+" : "") + fmt(n, digits));
 }
 function time(ms) {
   if (ms === null || ms === undefined) return "–";
   return new Date(Number(ms)).toLocaleString("en-GB", { timeZone: TZ, month: "short", day: "2-digit",
     hour: "2-digit", minute: "2-digit" });
+}
+function clock(ms) {
+  return new Date(ms).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 }
 function ago(ms) {
   if (ms === null || ms === undefined) return "–";
@@ -170,22 +228,25 @@ function ago(ms) {
   if (s < 86400) return (s / 3600).toFixed(1) + "h ago";
   return (s / 86400).toFixed(1) + "d ago";
 }
-function pill(id, text, kind) { const p = $(id); p.textContent = text; p.className = "pill " + (kind || ""); }
+function tag(text, kind) { return el("span", { class: "tag" }, el("span", { class: "dot " + (kind || "") }), text); }
+function chip(id, text, kind, live) {
+  const c = $(id);
+  c.firstElementChild.className = "dot " + (kind || "") + (live ? " live" : "");
+  c.lastElementChild.textContent = text;
+}
 
 function table(target, cols, rows, emptyText) {
   const box = $(target);
   box.replaceChildren();
   if (!rows.length) { box.append(el("div", { class: "empty" }, emptyText)); return; }
   const head = el("tr", {}, ...cols.map((c) => el("th", { class: c.num ? "num" : "" }, c.label)));
-  const body = rows.map((r) => el("tr", {}, ...cols.map((c) => {
-    const v = c.get(r);
-    return el("td", { class: c.num ? "num" : c.wrap ? "wrap" : "" }, v);
-  })));
+  const body = rows.map((r) => el("tr", {}, ...cols.map((c) =>
+    el("td", { class: c.num ? "num" : c.wrap ? "wrap" : c.sym ? "sym" : "" }, c.get(r)))));
   box.append(el("table", {}, el("thead", {}, head), el("tbody", {}, ...body)));
 }
 
-function kpi(label, value, sub) {
-  return el("div", { class: "kpi" }, el("div", { class: "label" }, label),
+function stat(label, value, sub) {
+  return el("div", { class: "stat" }, el("div", { class: "label" }, label),
     el("div", { class: "value" }, value), sub ? el("div", { class: "sub" }, sub) : null);
 }
 
@@ -193,26 +254,30 @@ function curve(points) {
   const box = $("curve");
   box.replaceChildren();
   const pts = points.map((p) => [Number(p.at_ms), Number(p.equity)]);
-  if (pts.length < 2) { box.append(el("div", { class: "empty" }, "Not enough history yet.")); return; }
-  const W = 1000, H = 140, P = 6;
+  if (pts.length < 2) { box.append(el("div", { class: "empty" }, "The equity curve appears after a few bars.")); return; }
+  const W = 1000, H = 180, P = 4;
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs);
   let y0 = Math.min(...ys), y1 = Math.max(...ys);
   if (y1 - y0 < 1) { y0 -= 1; y1 += 1; }
   const sx = (x) => P + ((x - x0) / (x1 - x0 || 1)) * (W - 2 * P);
   const sy = (y) => H - P - ((y - y0) / (y1 - y0)) * (H - 2 * P);
-  const d = pts.map((p, i) => (i ? "L" : "M") + sx(p[0]).toFixed(1) + " " + sy(p[1]).toFixed(1)).join(" ");
+  const line = pts.map((p, i) => (i ? "L" : "M") + sx(p[0]).toFixed(1) + " " + sy(p[1]).toFixed(1)).join(" ");
+  const area = line + ` L${sx(x1).toFixed(1)} ${H} L${sx(x0).toFixed(1)} ${H} Z`;
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("class", "curve");
+  const fill = document.createElementNS(ns, "path");
+  fill.setAttribute("d", area); fill.setAttribute("fill", "var(--curve-fill)");
   const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", d); path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "var(--accent)"); path.setAttribute("stroke-width", "2");
+  path.setAttribute("d", line); path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "var(--curve)"); path.setAttribute("stroke-width", "1.5");
   path.setAttribute("vector-effect", "non-scaling-stroke");
-  svg.append(path);
-  box.append(svg, el("div", { class: "note" },
-    `Low ${fmt(Math.min(...ys))} · High ${fmt(Math.max(...ys))} · ${time(x0)} → ${time(x1)}`));
+  svg.append(fill, path);
+  box.append(svg, el("div", { class: "axis" },
+    el("span", {}, time(x0)), el("span", {}, `low ${fmt(Math.min(...ys))} · high ${fmt(Math.max(...ys))}`),
+    el("span", {}, time(x1))));
 }
 
 function nextBarClose() {
@@ -221,43 +286,57 @@ function nextBarClose() {
 }
 
 function render(s) {
-  pill("p-running", s.running ? "● Running" : "○ Stopped", s.running ? "good" : "bad");
-  pill("p-mode", "Mode: " + (s.mode || "?"), s.mode === "paper" ? "info" : "bad");
-  pill("p-identity", "DB " + s.identity, s.identity === "VERIFIED" ? "good" : "bad");
+  // header
+  chip("c-running", s.running ? "Running" : "Stopped", s.running ? "good" : "bad", s.running);
   const kill = s.killSwitch && s.killSwitch.engaged;
-  pill("p-kill", kill ? "Kill switch ON: " + (s.killSwitch.reason || "") : "Kill switch off", kill ? "bad" : "good");
+  chip("c-kill", kill ? "Kill switch on" : "Kill switch off", kill ? "bad" : "good");
+  chip("c-identity", s.identity === "VERIFIED" ? "Database verified" : "Database " + s.identity.toLowerCase(),
+    s.identity === "VERIFIED" ? "good" : "bad");
   const c = s.claude;
-  const calls = `${c.calls.entry || 0}/${c.caps.entry} entry · ${c.calls.reassess || 0}/${c.caps.reassess} reassess`;
-  pill("p-claude", c.windowOpen ? "Claude window open · " + calls : "Claude window closed (19:00–08:00)",
-    c.windowOpen ? "info" : "");
-  $("h-tick").textContent = s.lastTick ? "Last bar " + ago(s.lastTick.at_ms) : "No bar yet";
-  $("h-next").textContent = "· next " + new Date(nextBarClose()).toLocaleTimeString("en-GB",
-    { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-  $("h-updated").textContent = "· updated " + new Date(s.at).toLocaleTimeString("en-GB", { timeZone: TZ });
+  chip("c-claude", c.windowOpen ? `Claude ${c.calls.entry || 0}/${c.caps.entry}` : "Claude off until 19:00",
+    c.windowOpen ? "good" : "");
+  $("c-mode").textContent = (s.mode || "?").toUpperCase();
 
-  // KPIs
+  // hero
   const a = s.account;
-  const closed = s.closedPositions;
-  const wins = closed.filter((p) => Number(p.pnl) > 0).length;
-  const realized = closed.reduce((t, p) => t + Number(p.pnl), 0);
-  const unreal = s.openPositions.reduce((t, p) =>
-    t + (Number(p.mark) - Number(p.cost_per_unit)) * Number(p.quantity), 0);
-  const k = $("kpis");
-  k.replaceChildren(
-    kpi("Equity", a ? fmt(a.equity) : "–", a ? "Start " + fmt(a.starting_cash) : null),
-    kpi("Today", a ? signed(Number(a.equity) - Number(a.day_start_equity)) : "–",
-      a ? "since 00:00 UTC" : null),
-    kpi("Realized P&L", a ? signed(a.realized_pnl) : "–", a ? "Fees " + fmt(a.fees_paid) : null),
-    kpi("Unrealized", signed(unreal), s.openPositions.length + " open"),
-    kpi("Cash", a ? fmt(a.cash) : "–"),
-    kpi("Closed trades", String(closed.length), closed.length ? `${Math.round(100 * wins / closed.length)}% win · ${fmt(realized)}` : "none yet"),
-  );
-  pill("p-strategy", "Strategy " + (s.strategyVersion || "?"), "");
+  const eq = $("equity");
+  eq.replaceChildren(a ? fmt(a.equity) : "–", el("span", { class: "unit" }, "USDT"));
+  const today = $("today");
+  today.replaceChildren();
+  if (a) {
+    const d = Number(a.equity) - Number(a.day_start_equity);
+    const pct = Number(a.day_start_equity) ? (100 * d) / Number(a.day_start_equity) : 0;
+    today.append(signed(d), " ", signed(pct), "% ", el("span", { class: "muted" }, "today, since 00:00 UTC"));
+  }
+  const meta = [
+    ["Last bar", s.lastTick ? ago(s.lastTick.at_ms) : "none yet"],
+    ["Next bar", clock(nextBarClose())],
+    ["Strategy", s.strategyVersion || "–"],
+    ["Updated", clock(s.at)],
+  ];
+  $("meta").replaceChildren(...meta.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+  if (kill && s.killSwitch.reason) $("meta").append(el("dt", {}, "Kill reason"), el("dd", {}, s.killSwitch.reason));
 
   curve(s.equityCurve);
 
+  // stat row
+  const closed = s.closedPositions;
+  const wins = closed.filter((p) => Number(p.pnl) > 0).length;
+  const unreal = s.openPositions.reduce((t, p) =>
+    t + (Number(p.mark) - Number(p.cost_per_unit)) * Number(p.quantity), 0);
+  $("stats").replaceChildren(
+    stat("Realized P&L", a ? signed(a.realized_pnl) : "–"),
+    stat("Unrealized", signed(unreal), s.openPositions.length + " open"),
+    stat("Cash", a ? fmt(a.cash) : "–", a ? "start " + fmt(a.starting_cash) : null),
+    stat("Fees paid", a ? fmt(a.fees_paid) : "–"),
+    stat("Closed trades", String(closed.length),
+      closed.length ? `${Math.round((100 * wins) / closed.length)}% won` : "none yet"),
+  );
+
+  // positions
+  $("open-note").textContent = "Exits are checked every 60s on live quotes.";
   table("open", [
-    { label: "Symbol", get: (p) => p.symbol },
+    { label: "Symbol", sym: true, get: (p) => p.symbol },
     { label: "Opened", get: (p) => time(p.opened_at_ms) },
     { label: "Qty", num: true, get: (p) => fmt(p.quantity, 4) },
     { label: "Entry", num: true, get: (p) => price(p.entry_price) },
@@ -272,50 +351,51 @@ function render(s) {
     { label: "Time stop", get: (p) => time(p.time_stop_at_ms) },
   ], s.openPositions, "No open positions.");
 
+  // markets
   table("health", [
-    { label: "Symbol", get: (h) => h.symbol },
-    { label: "Last close", num: true, get: (h) => price(h.last_close) },
-    { label: "Last bar", get: (h) => time(h.last_open_ms) },
-    { label: "Status", get: (h) => {
+    { label: "Symbol", sym: true, get: (h) => h.symbol.replace(/USDT$/, "") },
+    { label: "Last", num: true, get: (h) => price(h.last_close) },
+    { label: "Bar", get: (h) => clock(Number(h.last_open_ms)) },
+    { label: "Data", get: (h) => {
         const stale = Date.now() - Number(h.last_open_ms) > 45 * 60 * 1000;
-        if (h.incident) return el("span", { class: "pill warn" }, h.incident);
-        if (stale) return el("span", { class: "pill bad" }, "STALE");
-        return el("span", { class: "pill good" }, "OK"); } },
-    { label: "Entries 24h", num: true, get: (h) => `${s.entriesLast24h[h.symbol] || 0}/48` },
+        if (h.incident) return tag(h.incident, "warn");
+        if (stale) return tag("stale", "bad");
+        return tag("ok", "good"); } },
+    { label: "24h", num: true, get: (h) => `${s.entriesLast24h[h.symbol] || 0}/48` },
   ], s.dataHealth, "No market data in the last 3 days.");
 
-  table("stats", [
-    { label: "Market / asset", get: (r) => `${r.market_regime} / ${r.asset_regime}` },
+  // ev gate
+  table("gate", [
+    { label: "Market / asset", get: (r) => `${r.market_regime} / ${r.asset_regime}`.toLowerCase().replace(/_/g, " ") },
     { label: "Trades", num: true, get: (r) => r.n },
-    { label: "Win", num: true, get: (r) => fmt(100 * Number(r.win_rate), 1) + "%" },
+    { label: "Win", num: true, get: (r) => fmt(100 * Number(r.win_rate), 0) + "%" },
     { label: "Exp. R", num: true, get: (r) => signed(r.expectancy_r, 3) },
-    { label: "Gate", get: (r) => !r.known ? el("span", { class: "pill" }, "UNKNOWN")
-        : Number(r.expectancy_r) > 0 ? el("span", { class: "pill good" }, "can trade")
-        : el("span", { class: "pill bad" }, "blocked") },
+    { label: "Gate", get: (r) => !r.known ? tag("unknown", "")
+        : Number(r.expectancy_r) > 0 ? tag("open", "good") : tag("blocked", "bad") },
   ], s.stats, "No stats for the live strategy version.");
-  $("stats-note").textContent = `Buckets under ${s.statsMinSamples} trades are UNKNOWN and rejected. Net of costs, survivorship-biased (provisional).`;
+  $("gate-note").textContent = `Expected value per regime pair from the training split. Under ${s.statsMinSamples} trades counts as unknown and is refused.`;
 
+  // activity
   table("claude", [
     { label: "Time", get: (d) => time(d.requested_at_ms) },
     { label: "Kind", get: (d) => d.kind },
-    { label: "Symbol", get: (d) => d.symbol || "–" },
-    { label: "Decision", get: (d) => el("span", { class: "pill " + (d.decision === "BUY" ? "good" : d.decision === "WAIT" ? "" : "warn") }, d.decision || "–") },
-    { label: "Why", wrap: true, get: (d) => d.reason || d.exit_reason || "–" },
-    { label: "Ran", get: (d) => (d.process_started ? "yes" : "no") },
+    { label: "Symbol", sym: true, get: (d) => d.symbol || "–" },
+    { label: "Decision", get: (d) => tag(d.decision || "–", d.decision === "BUY" ? "good" : d.decision === "WAIT" ? "" : "warn") },
+    { label: "Reason", wrap: true, get: (d) => d.reason || d.exit_reason || "–" },
     { label: "Latency", num: true, get: (d) => (d.latency_ms ? fmt(Number(d.latency_ms) / 1000, 1) + "s" : "–") },
-    { label: "Tokens in/out", num: true, get: (d) => (d.input_tokens === null ? "–" : `${d.input_tokens}/${d.output_tokens}`) },
-  ], c.decisions, "No Claude decisions yet. Claude is only asked 19:00–08:00 Ljubljana, and only for a positive-EV setup.");
+    { label: "Tokens", num: true, get: (d) => (d.input_tokens === null ? "–" : `${d.input_tokens} / ${d.output_tokens}`) },
+  ], c.decisions, "No Claude decisions yet. Claude is asked only between 19:00 and 08:00 Ljubljana time, and only about a setup with positive EV.");
 
   table("risk", [
     { label: "Time", get: (r) => time(r.evaluated_at_ms) },
-    { label: "Symbol", get: (r) => r.symbol },
+    { label: "Symbol", sym: true, get: (r) => r.symbol },
     { label: "Kind", get: (r) => r.kind },
-    { label: "Result", get: (r) => el("span", { class: "pill " + (r.approved ? "good" : "bad") }, r.approved ? "approved" : "rejected") },
+    { label: "Result", get: (r) => tag(r.approved ? "approved" : "rejected", r.approved ? "good" : "bad") },
     { label: "Failed checks", wrap: true, get: (r) => (r.failed && r.failed.length ? r.failed.join(", ") : "–") },
   ], s.riskEvents, "No risk evaluations yet.");
 
   table("closed", [
-    { label: "Symbol", get: (p) => p.symbol },
+    { label: "Symbol", sym: true, get: (p) => p.symbol },
     { label: "Opened", get: (p) => time(p.opened_at_ms) },
     { label: "Closed", get: (p) => time(p.closed_at_ms) },
     { label: "Reason", get: (p) => p.close_reason || "–" },
@@ -327,8 +407,8 @@ function render(s) {
 
   table("fills", [
     { label: "Time", get: (f) => time(f.at_ms) },
-    { label: "Symbol", get: (f) => f.symbol },
-    { label: "Side", get: (f) => el("span", { class: f.side === "BUY" ? "pos" : "neg" }, f.side) },
+    { label: "Symbol", sym: true, get: (f) => f.symbol },
+    { label: "Side", get: (f) => el("span", { class: f.side === "BUY" ? "pos" : "neg" }, f.side.toLowerCase()) },
     { label: "Qty", num: true, get: (f) => fmt(f.quantity, 4) },
     { label: "Price", num: true, get: (f) => price(f.price) },
     { label: "Fee", num: true, get: (f) => fmt(f.fee, 4) },
@@ -336,10 +416,29 @@ function render(s) {
 
   table("events", [
     { label: "Time", get: (e) => time(e.at_ms) },
-    { label: "Kind", get: (e) => el("span", { class: "pill " + (e.kind === "error" ? "bad" : e.kind === "tick" ? "" : "info") }, e.kind) },
+    { label: "Kind", get: (e) => tag(e.kind, e.kind === "error" ? "bad" : e.kind === "tick" ? "" : "warn") },
     { label: "Detail", wrap: true, get: (e) => (e.symbol ? e.symbol + " " : "") + (e.reason || "") },
   ], s.events, "No events yet.");
+
+  $("footer").textContent = "Read-only view of the local paper trader. No real orders, no keys. Refreshes every 15 seconds.";
 }
+
+// tabs; the chosen tab is remembered per browser when storage is available
+function selectTab(name) {
+  for (const t of document.querySelectorAll(".tab")) {
+    const on = t.dataset.panel === name;
+    t.setAttribute("aria-selected", String(on));
+    $(t.dataset.panel).hidden = !on;
+  }
+  try { localStorage.setItem("dashboard.tab", name); } catch { /* storage unavailable */ }
+}
+$("tabs").addEventListener("click", (e) => {
+  const t = e.target.closest(".tab");
+  if (t) selectTab(t.dataset.panel);
+});
+let initial = "claude";
+try { initial = localStorage.getItem("dashboard.tab") || "claude"; } catch { /* storage unavailable */ }
+selectTab(document.querySelector(`.tab[data-panel="${initial}"]`) ? initial : "claude");
 
 async function refresh() {
   try {
