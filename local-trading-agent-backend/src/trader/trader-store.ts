@@ -185,19 +185,37 @@ export const TRADER_LOCK_KEY = '6202611260180001';
 export interface TraderLock {
   /** False once the lock's connection broke: the lock is gone. */
   held(): boolean;
+  /**
+   * Resolves once the lock is found lost: its connection errored or ended,
+   * or a check found this session no longer holds it (a Postgres restart
+   * drops every session lock). It never resolves after release().
+   */
+  readonly lost: Promise<void>;
   release(): Promise<void>;
 }
 
+/** How often a held lock re-checks that its session still owns it. */
+export const TRADER_LOCK_CHECK_MS = 10_000;
+
 export async function tryTraderLock(
   db: Database,
+  checkMs: number = TRADER_LOCK_CHECK_MS,
 ): Promise<TraderLock | undefined> {
   const client = await db.$client.connect();
   let broken = false;
+  let released = false;
+  let markLost: () => void = () => undefined;
+  const lost = new Promise<void>((resolve) => {
+    markLost = resolve;
+  });
+  const breakLock = () => {
+    broken = true;
+    if (!released) markLost();
+  };
   // A checked-out client needs an error listener, or a lost connection
   // would crash the process.
-  client.on('error', () => {
-    broken = true;
-  });
+  client.on('error', breakLock);
+  client.on('end', breakLock);
   let locked: boolean;
   try {
     const result = await client.query<{ locked: boolean }>(
@@ -209,12 +227,40 @@ export async function tryTraderLock(
     locked = false;
   }
   if (!locked) {
+    released = true;
     client.release(broken);
     return undefined;
   }
+  // The connection can come back after a restart with the lock gone, and an
+  // idle socket may never report the drop: ask the server directly.
+  let checking = false;
+  const check = setInterval(() => {
+    if (checking || broken || released) return;
+    checking = true;
+    client
+      .query<{ owned: boolean }>(
+        `select exists (select 1 from pg_locks
+           where locktype = 'advisory' and granted and pid = pg_backend_pid()
+             and ((classid::bigint << 32) | objid::bigint) = $1::bigint) as owned`,
+        [TRADER_LOCK_KEY],
+      )
+      .then(
+        (result) => {
+          if (result.rows[0]?.owned !== true) breakLock();
+        },
+        breakLock,
+      )
+      .finally(() => {
+        checking = false;
+      });
+  }, checkMs);
+  check.unref();
   return {
     held: () => !broken,
+    lost,
     release: async () => {
+      released = true;
+      clearInterval(check);
       try {
         if (!broken) {
           await client.query('select pg_advisory_unlock($1::bigint)', [

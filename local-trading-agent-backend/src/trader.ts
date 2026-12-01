@@ -357,7 +357,21 @@ async function runLoop(context: Context, configs: Configs): Promise<number> {
       },
       'Trader',
     );
-    const signal = await waitForSignal();
+    const signal = await Promise.race([
+      waitForSignal(),
+      lock.lost.then(() => 'lock_lost' as const),
+    ]);
+    if (signal === 'lock_lost') {
+      // Another `trader run` may take the lock now, so this one must not
+      // keep trading: stop and exit nonzero (launchd restarts it, and the
+      // new process has to win the lock again before it trades).
+      logger.error(
+        { msg: 'Run lock lost; stopping so a single trader runs' },
+        'Trader',
+      );
+      await loop.stop(STOP_GRACE_MS).catch(() => undefined);
+      return EXIT_FAILED;
+    }
     logger.log({ msg: 'Trader stopping', signal }, 'Trader');
     await loop.stop(STOP_GRACE_MS);
     return EXIT_OK;
